@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     @property
     def DB_URL(self) -> str:  # noqa: N802
+        # TODO: sqlalchemy.engine.URL.create() вместо ручной сборки
         """Return the async PostgreSQL URL assembled from database settings."""
         return (
             f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASS}"

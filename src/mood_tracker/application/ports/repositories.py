@@ -131,6 +131,10 @@ class EventRepository(Protocol):
 
     async def save(self, event: Event) -> None: ...
 
+    async def list_dates_for_month(
+        self, user_id: UUID, month: date
+    ) -> frozenset[date]: ...
+
 
 class ReferenceDaysRepository(Protocol):
     """Persist current reference pointers and their immutable history."""

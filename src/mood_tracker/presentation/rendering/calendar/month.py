@@ -1,6 +1,7 @@
 import calendar
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import date
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from mood_tracker.domain.entities import Field
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import (
     DayStatus,
+    FieldType,
     QuestionnaireFieldRole,
     ReferenceType,
 )
@@ -36,6 +38,7 @@ class FieldData:
 
     id: UUID
     is_core: bool
+    is_text: bool
     sort_order: int
     emoji: str | None
     show_in_calendar: bool
@@ -61,6 +64,7 @@ class DayData:
 class DiaryVisualizationData:
     days: tuple[DayData, ...]
     fields: tuple[FieldData, ...]
+    event_dates: frozenset[date] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +73,7 @@ class MonthCalendarRequest:
 
     month: date
     data: DiaryVisualizationData
-    kind: VisualizationKind = field(
+    kind: VisualizationKind = dataclass_field(
         init=False, default=VisualizationKind.MONTH_CALENDAR
     )
 
@@ -82,64 +86,105 @@ class MonthCalendarMapper:
         self._max_emojis = max_emojis
 
     def map(self, request: MonthCalendarRequest) -> dict[int, DayInfo]:
-        policy = self._theme.mapping
-        days_in_month = calendar.monthrange(request.month.year, request.month.month)[1]
-        result = {
-            day: self._day_info(policy.empty_day) for day in range(1, days_in_month + 1)
-        }
-        fields = {field.id: field for field in request.data.fields}
-        core = next((field for field in fields.values() if field.is_core), None)
-        for day in request.data.days:
-            if (
-                day.date.year == request.month.year
-                and day.date.month == request.month.month
-            ):
-                result[day.date.day] = self._map_day(day, fields, core)
+        year, month = request.month.year, request.month.month
+        fields = {item.id: item for item in request.data.fields}
+        core = next((item for item in fields.values() if item.is_core), None)
+        emoji_fields = self._emoji_fields(fields.values())
+        days = {day.date: day for day in request.data.days}
+        event_dates = request.data.event_dates
+
+        result: dict[int, DayInfo] = {}
+        for number in range(1, calendar.monthrange(year, month)[1] + 1):
+            current = date(year, month, number)
+            day = days.get(current)
+            has_events = current in event_dates
+            result[number] = (
+                self._day_info(self._theme.mapping.empty_day, has_events=has_events)
+                if day is None
+                else self._filled_day(day, fields, core, emoji_fields, has_events)
+            )
         return result
 
-    def _map_day(
-        self, day: DayData, fields: Mapping[UUID, FieldData], core: FieldData | None
+    def _filled_day(
+        self,
+        day: DayData,
+        fields: Mapping[UUID, FieldData],
+        core: FieldData | None,
+        emoji_fields: Sequence[FieldData],
+        has_events: bool,
     ) -> DayInfo:
-        style = self._theme.mapping.filled_day.apply_to(self._theme.mapping.empty_day)
-        if day.status is DayStatus.DRAFT:
-            style = self._theme.mapping.draft_day.apply_to(style)
         dot_color = self._state_color(day, core)
+        style = self._style(day, dot_color, self._has_comment(day, fields))
+        stroke_color = (
+            _blend(dot_color, "#000000", self._theme.mapping.dot_stroke_darken)
+            if dot_color is not None and style.dot_stroke is not None
+            else None
+        )
+        return self._day_info(
+            style,
+            dot_color=dot_color,
+            dot_stroke_color=stroke_color,
+            emojis=self._emojis(day, emoji_fields),
+            has_events=has_events,
+        )
+
+    def _style(
+        self, day: DayData, dot_color: str | None, has_comment: bool
+    ) -> DayStyle:
+        policy = self._theme.mapping
+        is_draft = day.status is DayStatus.DRAFT
+        style = policy.filled_day.apply_to(policy.empty_day)
+        if is_draft:
+            style = policy.draft_day.apply_to(style)
+        if has_comment:
+            style = policy.commented_day.apply_to(style)
+            if is_draft:
+                style = policy.commented_draft_day.apply_to(style)
         if (
-            self._theme.mapping.day_background_mode is DayBackgroundMode.STATUS_TINT
+            policy.day_background_mode is DayBackgroundMode.STATUS_TINT
             and dot_color is not None
         ):
             style = style.with_background(
-                _blend(
-                    style.background, dot_color, self._theme.mapping.status_tint_opacity
-                )
+                _blend(style.background, dot_color, policy.status_tint_opacity)
             )
         if len(day.record_types) == 1:
-            record = next(iter(day.record_types))
+            (record,) = day.record_types
             override = (
-                self._theme.mapping.best_record
+                policy.best_record
                 if record is ReferenceType.BEST
-                else self._theme.mapping.worst_record
+                else policy.worst_record
             )
             style = override.apply_to(style)
-        emoji_fields = sorted(
-            (
-                field
-                for field in fields.values()
-                if not field.is_core
-                and field.show_in_calendar
-                and field.emoji is not None
-            ),
-            key=lambda item: item.sort_order,
-        )[: self._max_emojis]
-        emojis = tuple(
-            field.emoji
-            if (value := day.values.get(field.id)) is not None
-            and value.normalized_value is not None
-            and value.normalized_value > 0
-            else None
-            for field in emoji_fields
+        return style
+
+    def _emoji_fields(self, fields: Iterable[FieldData]) -> tuple[FieldData, ...]:
+        candidates = (
+            item
+            for item in fields
+            if not item.is_core and item.show_in_calendar and item.emoji is not None
         )
-        return self._day_info(style, dot_color=dot_color, emojis=emojis)
+        ordered = sorted(candidates, key=lambda item: item.sort_order)
+        return tuple(ordered[: self._max_emojis])
+
+    @staticmethod
+    def _emojis(
+        day: DayData, emoji_fields: Sequence[FieldData]
+    ) -> tuple[str | None, ...]:
+        def has_value(item: FieldData) -> bool:
+            value = day.values.get(item.id)
+            return value is not None and (value.normalized_value or 0) > 0
+
+        return tuple(item.emoji if has_value(item) else None for item in emoji_fields)
+
+    @staticmethod
+    def _has_comment(day: DayData, fields: Mapping[UUID, FieldData]) -> bool:
+        """A text answer exists for a text field that is shown in the calendar."""
+        return any(
+            (item := fields.get(field_id)) is not None
+            and item.is_text
+            and item.show_in_calendar
+            for field_id in day.values
+        )
 
     def _state_color(self, day: DayData, core: FieldData | None) -> str | None:
         if core is None or core.state_palette is None:
@@ -154,7 +199,9 @@ class MonthCalendarMapper:
         style: DayStyle,
         *,
         dot_color: str | None = None,
+        dot_stroke_color: str | None = None,
         emojis: tuple[str | None, ...] = (),
+        has_events: bool = False,
     ) -> DayInfo:
         return DayInfo(
             background=style.background,
@@ -163,7 +210,10 @@ class MonthCalendarMapper:
             border_width=style.border_width,
             dot_color=dot_color,
             dot_style=style.dot_style,
+            dot_stroke=style.dot_stroke if dot_stroke_color is not None else None,
+            dot_stroke_color=dot_stroke_color,
             emojis=emojis,
+            has_events=has_events,
         )
 
 
@@ -217,33 +267,31 @@ def _to_visualization_data(source: MonthCalendar) -> DiaryVisualizationData:
                 status=day.status,
                 record_types=frozenset(records.get(day.id, set())),
                 values={
-                    field_id: DayValueData(value.normalized_value)
-                    for field_id, value in day.response.answers.items()
+                    field_id: DayValueData(answer.normalized_value)
+                    for field_id, answer in day.response.answers.items()
                 },
             )
             for day in source.days
         ),
         fields=tuple(
-            _field_data(field, source.placements.get(field.id))
-            for field in source.fields
-            if (
-                (placement := source.placements.get(field.id)) is not None
-                and placement.deleted_at is None
-            )
+            _field_data(item, placement)
+            for item in source.fields
+            if (placement := source.placements.get(item.id)) is not None
+            and placement.deleted_at is None
         ),
+        event_dates=source.event_dates,
     )
 
 
-def _field_data(field: Field, placement: QuestionnaireField | None) -> FieldData:
-    palette = field.display_config.state_palette
+def _field_data(item: Field, placement: QuestionnaireField) -> FieldData:
+    palette = item.display_config.state_palette
     return FieldData(
-        id=field.id,
-        is_core=(
-            placement is not None and placement.role is QuestionnaireFieldRole.DAY_STATE
-        ),
-        sort_order=placement.sort_order if placement is not None else 0,
-        emoji=field.display_config.emoji,
-        show_in_calendar=field.display_config.show_in_calendar,
+        id=item.id,
+        is_core=placement.role is QuestionnaireFieldRole.DAY_STATE,
+        is_text=item.current_version.type is FieldType.TEXT,
+        sort_order=placement.sort_order,
+        emoji=item.display_config.emoji,
+        show_in_calendar=item.display_config.show_in_calendar,
         state_palette=None
         if palette is None
         else (palette.minimum, palette.middle, palette.maximum),

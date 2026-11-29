@@ -15,6 +15,7 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw
 
 type XYPair = tuple[int, int]
 DotStyle = Literal["solid", "hatched"]
+DotStroke = Literal["solid", "dashed"]
 _FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
 
 
@@ -79,10 +80,21 @@ class DayNumber:
 
 @dataclass(slots=True)
 class StatusDot:
-    """Size and position of the core-state marker."""
+    """Size, position and outline geometry of the core-state marker."""
 
     size: int = 40
     position: XYPair = (1, 1)
+    stroke_width: int = 3  # drawn inside the dot radius, the size stays the same
+    stroke_dashes: int = 14  # number of dashes of a "dashed" outline
+
+
+@dataclass(slots=True)
+class EventMarker:
+    """Small dot telling that the date has at least one event."""
+
+    position: XYPair = (0, 1)  # between the day number and the first emoji
+    size: int = 8
+    color: str = "#7A828E"
 
 
 @dataclass(slots=True)
@@ -104,6 +116,7 @@ class Config:
     weekday: Weekday = field(default_factory=Weekday)
     day_number: DayNumber = field(default_factory=DayNumber)
     status_dot: StatusDot = field(default_factory=StatusDot)
+    event_marker: EventMarker = field(default_factory=EventMarker)
     emoji: Emoji = field(default_factory=Emoji)
     first_weekday: calendar.Day = calendar.Day.MONDAY
     background: str = "#FFFFFF"
@@ -132,14 +145,31 @@ class DayInfo:
     border_width: float = 1.5
     dot_color: str | None = None
     dot_style: DotStyle = "solid"
+    dot_stroke: DotStroke | None = None
     # `None` preserves a field's reserved emoji slot when it has no value today.
     emojis: tuple[str | None, ...] = ()
+    dot_stroke_color: str | None = None
+    has_events: bool = False
 
     def __post_init__(self) -> None:
         if self.border_width <= 0:
             raise ValueError("border_width must be positive")
         if self.dot_style not in ("solid", "hatched"):
             raise ValueError(f"Unknown dot style: {self.dot_style!r}")
+        if self.dot_stroke not in (None, "solid", "dashed"):
+            raise ValueError(f"Unknown dot stroke: {self.dot_stroke!r}")
+        if self.dot_stroke is not None and self.dot_stroke_color is None:
+            raise ValueError("dot_stroke requires dot_stroke_color")
+
+
+def _png_from_alpha(alpha: Image.Image, color: str, size: int) -> bytes:
+    """Fill the alpha mask with one color, downscale it and encode as PNG."""
+    image = Image.new("RGBA", alpha.size, (*ImageColor.getrgb(color), 255))
+    image.putalpha(alpha)
+    image = image.resize((size, size), Image.Resampling.LANCZOS)
+    with BytesIO() as output:
+        image.save(output, "PNG")
+        return output.getvalue()
 
 
 @lru_cache(maxsize=128)
@@ -155,14 +185,28 @@ def _hatched_dot(color: str, size: int) -> bytes:
     alpha = ImageChops.multiply(mask, hatch)
     draw = ImageDraw.Draw(alpha)
     draw.ellipse((4, 4, render_size - 5, render_size - 5), outline=255, width=4)
-    image = Image.new(
-        "RGBA", (render_size, render_size), (*ImageColor.getrgb(color), 255)
-    )
-    image.putalpha(alpha)
-    image = image.resize((size, size), Image.Resampling.LANCZOS)
-    with BytesIO() as output:
-        image.save(output, "PNG")
-        return output.getvalue()
+    return _png_from_alpha(alpha, color, size)
+
+
+@lru_cache(maxsize=128)
+def _dot_ring(
+    color: str, size: int, width: int, stroke: DotStroke, dashes: int
+) -> bytes:
+    """Outline that follows the dot edge from the inside: solid or dashed."""
+    scale = 4
+    render_size = size * scale
+    bbox = (0, 0, render_size - 1, render_size - 1)
+    line_width = width * scale
+    alpha = Image.new("L", (render_size, render_size), 0)
+    draw = ImageDraw.Draw(alpha)
+    if stroke == "solid":
+        draw.ellipse(bbox, outline=255, width=line_width)
+    else:
+        step = 360 / dashes
+        for index in range(dashes):
+            start = index * step
+            draw.arc(bbox, start, start + step * 0.55, fill=255, width=line_width)
+    return _png_from_alpha(alpha, color, size)
 
 
 class _MemoryBackgroundImage(BackgroundImage):
@@ -187,12 +231,17 @@ def _png_image(data: bytes) -> PicTexImage:
     return image
 
 
+def _own_children(children: Sequence[Element | str]) -> list[Element]:
+    """Wrap text children without PicTex's defensive copies of owned builders."""
+    return [Text(child) if isinstance(child, str) else child for child in children]
+
+
 class _OwnedRow(Row):
     """PicTex row for children created exclusively for one calendar render."""
 
     @override
     def _parse_children(self, *children: Element | str) -> list[Element]:
-        return [Text(child) if isinstance(child, str) else child for child in children]
+        return _own_children(children)
 
 
 class _OwnedColumn(Column):
@@ -200,7 +249,7 @@ class _OwnedColumn(Column):
 
     @override
     def _parse_children(self, *children: Element | str) -> list[Element]:
-        return [Text(child) if isinstance(child, str) else child for child in children]
+        return _own_children(children)
 
 
 class CalendarRenderer:
@@ -229,6 +278,18 @@ class CalendarRenderer:
         if dot_style == "hatched":
             return self._fixed_square(_png_image(_hatched_dot(color, size)), size)
         raise ValueError(f"Unknown dot style: {dot_style!r}")
+
+    def _dot_stroke(self, stroke: DotStroke, color: str) -> Element:
+        dot = self.config.status_dot
+        png = _dot_ring(color, dot.size, dot.stroke_width, stroke, dot.stroke_dashes)
+        return self._fixed_square(_png_image(png), dot.size)
+
+    def _event_marker(self) -> Element:
+        marker = self.config.event_marker
+        return self._fixed_square(
+            _OwnedRow().background_color(marker.color).border_radius("50%"),
+            marker.size,
+        )
 
     def render_calendar(
         self, *, year: int, month: int, day_data: Mapping[int, DayInfo]
@@ -347,6 +408,17 @@ class CalendarRenderer:
                     style.status_dot.position,
                 )
             )
+            if info.dot_stroke is not None and info.dot_stroke_color is not None:
+                children.append(
+                    self._place(
+                        self._dot_stroke(info.dot_stroke, info.dot_stroke_color),
+                        style.status_dot.position,
+                    )
+                )
+        if info.has_events:
+            children.append(
+                self._place(self._event_marker(), style.event_marker.position)
+            )
         if info.emojis:
             children.append(self._emoji_grid(info.emojis))
         card = (
@@ -361,12 +433,17 @@ class CalendarRenderer:
             else card.border(info.border_width, info.border_color)
         )
 
+    def _check_cell(self, position: XYPair, label: str = "Position") -> None:
+        row, column = position
+        rows, columns = self.config.weekday.grid_size
+        if not 0 <= row < rows or not 0 <= column < columns:
+            raise ValueError(f"{label} {position!r} is outside {rows}x{columns}")
+
     def _place(self, element: Element, position: XYPair) -> Element:
+        self._check_cell(position)
         row, column = position
         anchors = self.config.weekday.grid_anchors
         rows, columns = self.config.weekday.grid_size
-        if not 0 <= row < rows or not 0 <= column < columns:
-            raise ValueError(f"Position {position!r} is outside {rows}x{columns}")
         if len(anchors) < max(rows, columns):
             raise ValueError(
                 "grid_anchors must cover every configured grid row and column"
@@ -383,11 +460,9 @@ class CalendarRenderer:
             raise ValueError("Too many emojis for the configured calendar card")
         rows, columns = config.weekday.grid_size
         values: list[list[str | None]] = [[None] * columns for _ in range(rows)]
-        for emoji, (row, column) in zip(emojis, config.emoji.positions):
-            if not 0 <= row < rows or not 0 <= column < columns:
-                raise ValueError(
-                    f"Emoji position {(row, column)!r} is outside {rows}x{columns}"
-                )
+        for emoji, position in zip(emojis, config.emoji.positions):
+            self._check_cell(position, "Emoji position")
+            row, column = position
             values[row][column] = emoji
         slot_width = config.weekday.card_size // columns
         slot_height = config.weekday.card_size // rows

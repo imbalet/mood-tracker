@@ -23,10 +23,12 @@ class GetMonthCalendarUseCase:
                 user.id, QuestionnaireKind.DAY
             )
             references = await self._uow.reference_days.get(user.id)
+            event_dates = await self._uow.events.list_dates_for_month(user.id, month)
             return MonthCalendar(
                 month=month,
                 days=tuple(days),
                 fields=tuple(fields),
                 references=references,
                 placements=({} if questionnaire is None else questionnaire.fields),
+                event_dates=event_dates,
             )

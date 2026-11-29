@@ -26,3 +26,4 @@ class MonthCalendar:
     fields: tuple[Field, ...]
     references: ReferenceDays | None
     placements: dict[UUID, QuestionnaireField] = dataclass_field(default_factory=dict)
+    event_dates: frozenset[date] = frozenset()

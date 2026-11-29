@@ -1,7 +1,8 @@
 """Event repository with owner-scoped reads and soft deletion."""
 
+import calendar
 from collections.abc import Sequence
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import override
 from uuid import UUID, uuid7
@@ -58,6 +59,28 @@ class SqlAlchemyEventRepository(EventRepository):
             if row.occurred_at.astimezone(ZoneInfo(row.occurred_timezone)).date()
             == event_date
         ]
+
+    @override
+    async def list_dates_for_month(self, user_id: UUID, month: date) -> frozenset[date]:
+        first = month.replace(day=1)
+        last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+        # The local date depends on each event's own timezone (UTC-12..UTC+14),
+        # so read one extra day on both sides and filter by the local date below.
+        window_start = datetime.combine(first - timedelta(days=1), time.min, UTC)
+        window_end = datetime.combine(last + timedelta(days=2), time.min, UTC)
+        rows = await self._session.execute(
+            select(EventOrm.occurred_at, EventOrm.occurred_timezone).where(
+                EventOrm.user_id == user_id,
+                EventOrm.deleted_at.is_(None),
+                EventOrm.occurred_at >= window_start,
+                EventOrm.occurred_at < window_end,
+            )
+        )
+        local_dates = {
+            occurred_at.astimezone(ZoneInfo(timezone)).date()
+            for occurred_at, timezone in rows
+        }
+        return frozenset(day for day in local_dates if first <= day <= last)
 
     @override
     async def add(self, event: Event) -> None:

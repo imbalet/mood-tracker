@@ -1,8 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
-from typing import cast
 
-from mood_tracker.presentation.rendering.calendar.renderer import Config, DotStyle
+from mood_tracker.presentation.rendering.calendar.renderer import (
+    Config,
+    DotStroke,
+    DotStyle,
+)
 
 
 class DayBackgroundMode(StrEnum):
@@ -21,19 +24,14 @@ class DayStyle:
     border_color: str | None = None
     border_width: float = 1.5
     dot_style: DotStyle = "solid"
+    dot_stroke: DotStroke | None = None
 
     def __post_init__(self) -> None:
         if self.border_width <= 0:
             raise ValueError("border_width must be positive")
 
     def with_background(self, background: str) -> DayStyle:
-        return DayStyle(
-            background=background,
-            text_color=self.text_color,
-            border_color=self.border_color,
-            border_width=self.border_width,
-            dot_style=self.dot_style,
-        )
+        return replace(self, background=background)
 
 
 class _Unset:
@@ -45,51 +43,36 @@ UNSET = _Unset()
 
 @dataclass(frozen=True, slots=True)
 class DayStyleOverride:
-    """Partial style applied over the previous stage of the day-style cascade."""
+    """Partial style applied over the previous stage of the day-style cascade.
+
+    Every attribute must have a same-named attribute in `DayStyle`.
+    """
 
     background: str | _Unset = UNSET
     text_color: str | _Unset = UNSET
     border_color: str | None | _Unset = UNSET
     border_width: float | _Unset = UNSET
     dot_style: DotStyle | _Unset = UNSET
+    dot_stroke: DotStroke | None | _Unset = UNSET
 
     def apply_to(self, base: DayStyle) -> DayStyle:
-        return DayStyle(
-            background=(
-                base.background
-                if self.background is UNSET
-                else cast(str, self.background)
-            ),
-            text_color=(
-                base.text_color
-                if self.text_color is UNSET
-                else cast(str, self.text_color)
-            ),
-            border_color=(
-                base.border_color
-                if self.border_color is UNSET
-                else cast(str | None, self.border_color)
-            ),
-            border_width=(
-                base.border_width
-                if self.border_width is UNSET
-                else cast(float, self.border_width)
-            ),
-            dot_style=(
-                base.dot_style
-                if self.dot_style is UNSET
-                else cast(DotStyle, self.dot_style)
-            ),
-        )
+        changes = {
+            item.name: value
+            for item in fields(self)
+            if (value := getattr(self, item.name)) is not UNSET
+        }
+        return replace(base, **changes)
 
 
 @dataclass(frozen=True, slots=True)
 class CalendarVisualPolicy:
-    """Resolve empty, filled, draft and record day styles in order."""
+    """Resolve empty, filled, draft, comment and record day styles in order."""
 
     empty_day: DayStyle = DayStyle()
     filled_day: DayStyleOverride = DayStyleOverride()
     draft_day: DayStyleOverride = DayStyleOverride(dot_style="hatched")
+    commented_day: DayStyleOverride = DayStyleOverride(dot_stroke="solid")
+    commented_draft_day: DayStyleOverride = DayStyleOverride(dot_stroke="dashed")
     best_record: DayStyleOverride = DayStyleOverride(
         border_color="#36A269", border_width=2
     )
@@ -98,10 +81,13 @@ class CalendarVisualPolicy:
     )
     day_background_mode: DayBackgroundMode = DayBackgroundMode.UNIFORM
     status_tint_opacity: float = 0.16  # Used only in STATUS_TINT mode.
+    dot_stroke_darken: float = 0.35  # How much darker the outline is than the dot.
 
     def __post_init__(self) -> None:
         if not 0 <= self.status_tint_opacity <= 1:
             raise ValueError("status_tint_opacity must be in the 0..1 range")
+        if not 0 <= self.dot_stroke_darken <= 1:
+            raise ValueError("dot_stroke_darken must be in the 0..1 range")
 
 
 @dataclass(slots=True)
