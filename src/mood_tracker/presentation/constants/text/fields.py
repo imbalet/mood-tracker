@@ -7,8 +7,8 @@ _TEXTS: dict[TextKey, str] = {
     TextKey.BACK_TO_DAY: "← К записи дня",
     TextKey.REFERENCE_QUESTION: "Сегодня {adjective} твоего текущего рекордного дня?",  # TODO: поменять  # noqa: E501
     TextKey.EMPTY_DAY: "Пока нет значений.",
-    TextKey.EDIT_FIELD: "Изменить: {name}",
-    TextKey.ADD_FIELD_VALUE: "Добавить: {name}",
+    TextKey.EDIT_FIELD: "{emoji} Изменить: {name}",
+    TextKey.ADD_FIELD_VALUE: "{emoji} Добавить: {name}",
     TextKey.DAY_DRAFT: "черновик",
     TextKey.DAY_COMPLETE: "завершён",
     TextKey.DAY_SKIPPED: "пропущено",

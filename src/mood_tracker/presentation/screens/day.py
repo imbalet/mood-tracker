@@ -74,6 +74,7 @@ class DayFieldActionView:
     field_id: UUID
     name: str
     action: DayFieldAction
+    emoji: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,7 +174,14 @@ class DayCardScreen(Screen):
                 action = DayFieldAction.ADD
             else:
                 continue
-            actions.append(DayFieldActionView(field.id, field.name, action))
+            actions.append(
+                DayFieldActionView(
+                    field.id,
+                    field.name,
+                    action,
+                    (field.display_config.emoji or ""),
+                )
+            )
         return actions
 
     @override
@@ -219,7 +227,7 @@ class DayCardScreen(Screen):
                 TextKey.EDIT_FIELD
                 if action.action is DayFieldAction.EDIT
                 else TextKey.ADD_FIELD_VALUE
-            ].format(name=action.name)
+            ].format(name=action.name, emoji=action.emoji)
             self._kbuilder.row(
                 (text, EditDayValueCallback(day=day, field_id=action.field_id))
             )
