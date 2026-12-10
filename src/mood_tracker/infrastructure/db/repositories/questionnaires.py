@@ -60,6 +60,18 @@ class SqlAlchemyQuestionnaireRepository(QuestionnaireRepository):
                 )
             ).all()
         }
+        if any(
+            placement.field_id in existing
+            and existing[placement.field_id].sort_order != placement.sort_order
+            for placement in questionnaire.fields.values()
+        ):
+            offset = 1 + max(
+                [existing_row.sort_order for existing_row in existing.values()]
+                + [placement.sort_order for placement in questionnaire.fields.values()]
+            )
+            for existing_row in existing.values():
+                existing_row.sort_order += offset
+            await self._session.flush()
         for placement in questionnaire.fields.values():
             row = existing.pop(placement.field_id, None)
             if row is None:

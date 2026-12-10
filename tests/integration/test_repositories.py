@@ -9,7 +9,11 @@ from mood_tracker.application.contracts.events import CreateEvent
 from mood_tracker.application.contracts.users import RegisterUser
 from mood_tracker.application.errors import IdentifierCollision
 from mood_tracker.application.use_cases import CreateEventUseCase, RegisterUserUseCase
-from mood_tracker.domain.enums import QuestionnaireFieldRole, QuestionnaireKind
+from mood_tracker.domain.enums import (
+    MoveDirection,
+    QuestionnaireFieldRole,
+    QuestionnaireKind,
+)
 from mood_tracker.domain.value_objects import UserTimezone
 from mood_tracker.infrastructure.db.session import create_session_factory
 from mood_tracker.infrastructure.db.uow import SqlAlchemyUnitOfWork
@@ -141,5 +145,30 @@ async def test_concurrent_reminder_claim_only_one_wins() -> None:
                 return result
 
         assert sorted(await asyncio.gather(claim(), claim())) == [False, True]
+    finally:
+        await engine.dispose()
+
+
+async def test_questionnaire_moves_adjacent_fields() -> None:
+    engine, session_factory = create_session_factory(os.environ["TEST_DATABASE_URL"])
+    try:
+        user = await RegisterUserUseCase(
+            SqlAlchemyUnitOfWork(session_factory), FixedClock(), Uuid7Generator()
+        ).execute(RegisterUser(999913, UserTimezone("Europe/Moscow")))
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            questionnaire = await uow.questionnaires.get(user.id, QuestionnaireKind.DAY)
+            assert questionnaire is not None
+            original = [item.field_id for item in questionnaire.ordered_fields()]
+            questionnaire.move(original[1], MoveDirection.UP)
+            await uow.questionnaires.save(questionnaire)
+            await uow.commit()
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            saved = await uow.questionnaires.get(user.id, QuestionnaireKind.DAY)
+        assert saved is not None
+        assert [item.field_id for item in saved.ordered_fields()] == [
+            original[1],
+            original[0],
+            *original[2:],
+        ]
     finally:
         await engine.dispose()
