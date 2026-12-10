@@ -1,4 +1,4 @@
-from datetime import time, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import AsyncMock
 
 from mood_tracker.application.ports import (
@@ -128,3 +128,23 @@ async def test_rate_limit_defers_without_marking_sent(uow, user_factory, clock) 
         clock.now() + timedelta(seconds=900),
     )
     uow.notification_deliveries.mark_sent.assert_not_awaited()
+
+
+def test_reminder_window_and_sent_delivery(user_factory) -> None:
+    settings = NotificationSettings(
+        user_id=user_factory.build().id,
+        is_enabled=True,
+        reminder_time=time(10),
+        repeat_interval=timedelta(days=1),
+        max_reminders_per_day=1,
+    )
+    policy = ReminderPolicy(timedelta(minutes=30))
+    day = date(2025, 1, 2)
+    for now, sent, expected in (
+        (datetime(2025, 1, 2, 10, 30), set(), 1),
+        (datetime(2025, 1, 2, 10, 31), set(), None),
+        (datetime(2025, 1, 2, 10, 10), {1}, None),
+    ):
+        assert (
+            policy.evaluate(settings, now, day, sent, False).reminder_number == expected
+        )
