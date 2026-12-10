@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime
+from html import escape
 from typing import ClassVar, override
 from uuid import UUID
 
@@ -13,6 +14,7 @@ from mood_tracker.domain.entities import (
     Field,
     OrdinalConfig,
     ScaleConfig,
+    TextConfig,
     UserProfile,
 )
 from mood_tracker.domain.enums import EventStatus
@@ -87,7 +89,10 @@ class PromptTextScreen(Screen):
 
     @override
     def _text(self) -> ScreenContent:
-        return f"<b>{self.item.field.name}</b>\n{TEXTS[TextKey.SEND_EVENT_TEXT_FIELD]}"
+        return (
+            f"<b>{escape(self.item.field.name)}</b>\n"
+            f"{TEXTS[TextKey.SEND_EVENT_TEXT_FIELD]}"
+        )
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
@@ -112,7 +117,8 @@ class PromptValueScreen(Screen):
     @override
     def _text(self) -> ScreenContent:
         return (
-            f"<b>{self.item.field.name}</b>\n{TEXTS[TextKey.CHOOSE_EVENT_VALUE_FIELD]}"
+            f"<b>{escape(self.item.field.name)}</b>\n"
+            f"{TEXTS[TextKey.CHOOSE_EVENT_VALUE_FIELD]}"
         )
 
     @override
@@ -222,9 +228,9 @@ class EventScreen(Screen):
                 rendered_value = self._render_value(
                     item.field, value.value, value.field_version_id
                 )
-                lines.append(f"<b>{item.field.name}</b>: {rendered_value}")
+                lines.append(f"<b>{escape(item.field.name)}</b>: {rendered_value}")
             elif progress is not None and progress.skipped:
-                lines.append(f"<b>{item.field.name}</b>: пропущено")
+                lines.append(f"<b>{escape(item.field.name)}</b>: пропущено")
 
         return "\n".join(lines)
 
@@ -255,13 +261,19 @@ class EventScreen(Screen):
     def _render_value(field: Field, value: int | str, version_id: UUID) -> str:
         version = field.get_version(version_id)
         if version is None:
-            return str(value)
+            return escape(str(value))
         config = version.config
         if isinstance(config, OrdinalConfig) and isinstance(value, int):
             return next(
-                (option.label for option in config.options if option.value == value),
-                str(value),
+                (
+                    escape(option.label)
+                    for option in config.options
+                    if option.value == value
+                ),
+                escape(str(value)),
             )
         if isinstance(config, ScaleConfig):
             return f"{value}/{config.maximum}"
-        return str(value)
+        if isinstance(config, TextConfig):
+            return f"<code>{escape(str(value))}</code>"
+        return escape(str(value))

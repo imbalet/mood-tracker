@@ -139,3 +139,17 @@ def test_day_view_uses_the_saved_ordinal_version(day_factory, field_factory) -> 
 
     assert view.entries[0].rendered_value == "Да"
     assert view.actions[0].action.value == "edit"
+
+
+def test_day_card_escapes_ordinal_labels(day_factory, field_factory) -> None:
+    field = field_factory.ordinal(
+        options=(OrdinalOption(0, "Нет"), OrdinalOption(1, "<да> &"))
+    )
+    day = day_factory.build()
+    day.save_value(field.current_version, 1)
+    form = DayForm(day.date, day, (field,), next_field=None)
+
+    content = DayCardScreen(form=form).render().content
+
+    assert isinstance(content, str)
+    assert "&lt;да&gt; &amp;" in content

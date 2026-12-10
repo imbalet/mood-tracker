@@ -113,7 +113,11 @@ class DayCardScreen(Screen):
     def _render_value(value: int | str, config: object) -> str:
         if isinstance(config, OrdinalConfig) and isinstance(value, int):
             return next(
-                (option.label for option in config.options if option.value == value),
+                (
+                    escape(option.label)
+                    for option in config.options
+                    if option.value == value
+                ),
                 escape(str(value)),
             )
         value = escape(str(value))
@@ -198,7 +202,7 @@ class DayCardScreen(Screen):
             lines.append(TEXTS[TextKey.EMPTY_DAY])
             return "\n\n".join(lines)
         for entry in entries:
-            emoji = f"{entry.emoji} " if entry.emoji else ""
+            emoji = f"{escape(entry.emoji)} " if entry.emoji else ""
             value = (
                 TEXTS[TextKey.DAY_SKIPPED]
                 if entry.is_skipped
@@ -267,7 +271,7 @@ class DayValuePromptScreen(Screen):
             lines.append(TEXTS[TextKey.EMPTY_DAY])
             return "\n\n".join(lines)
         for entry in view.entries:
-            emoji = f"{entry.emoji} " if entry.emoji else ""
+            emoji = f"{escape(entry.emoji)} " if entry.emoji else ""
             value = (
                 TEXTS[TextKey.DAY_SKIPPED]
                 if entry.is_skipped
