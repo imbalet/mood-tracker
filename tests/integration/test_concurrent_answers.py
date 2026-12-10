@@ -3,18 +3,23 @@ import os
 from datetime import UTC, date, datetime
 from uuid import uuid7
 
-from mood_tracker.application.contracts.diary import SaveDayValue
+import pytest
+
+from mood_tracker.application.contracts.diary import SaveDayValue, SkipDayText
 from mood_tracker.application.contracts.events import CreateEvent, SaveEventValue
 from mood_tracker.application.contracts.questionnaires import AttachFieldToQuestionnaire
 from mood_tracker.application.contracts.users import RegisterUser
-from mood_tracker.application.use_cases.day_answers import SaveDayValueUseCase
+from mood_tracker.application.use_cases.day_answers import (
+    SaveDayValueUseCase,
+    SkipDayTextUseCase,
+)
 from mood_tracker.application.use_cases.events import (
     CreateEventUseCase,
     SaveEventValueUseCase,
 )
 from mood_tracker.application.use_cases.fields import AttachFieldToQuestionnaireUseCase
 from mood_tracker.application.use_cases.registration import RegisterUserUseCase
-from mood_tracker.domain.enums import QuestionnaireKind
+from mood_tracker.domain.enums import DayStatus, QuestionnaireKind
 from mood_tracker.domain.value_objects import UserTimezone
 from mood_tracker.infrastructure.db.session import create_session_factory
 from mood_tracker.infrastructure.db.uow import SqlAlchemyUnitOfWork
@@ -41,6 +46,7 @@ async def test_concurrent_day_and_event_answers_survive() -> None:
         state = next(field for field in fields if field.name == "Состояние")
         thoughts = next(field for field in fields if field.name == "Негативные мысли")
         description = next(field for field in fields if field.name == "Описание")
+        comment = next(field for field in fields if field.name == "Комментарий")
         target = date(2025, 1, 1)
 
         async with SqlAlchemyUnitOfWork(factory) as blocker:
@@ -62,6 +68,41 @@ async def test_concurrent_day_and_event_answers_survive() -> None:
         assert day is not None
         assert day.response.answers[state.id].value == 6
         assert day.response.answers[thoughts.id].value == 1
+
+        await SkipDayTextUseCase(SqlAlchemyUnitOfWork(factory), Clock(), Ids()).execute(
+            SkipDayText(user.id, target, comment.id)
+        )
+        await asyncio.gather(
+            *(
+                SaveDayValueUseCase(
+                    SqlAlchemyUnitOfWork(factory), Clock(), Ids()
+                ).execute(SaveDayValue(user.id, target, field.id, value))
+                for field, value in ((state, 5), (thoughts, 2))
+            )
+        )
+        async with SqlAlchemyUnitOfWork(factory) as uow:
+            completed = await uow.days.get_by_date(user.id, target)
+        assert completed is not None
+        assert completed.status is DayStatus.COMPLETE
+        assert completed.response.answers[state.id].value == 5
+        assert completed.response.answers[thoughts.id].value == 2
+        other = await RegisterUserUseCase(
+            SqlAlchemyUnitOfWork(factory), Clock(), Ids()
+        ).execute(RegisterUser(999915, UserTimezone("Europe/Moscow")))
+        async with SqlAlchemyUnitOfWork(factory) as uow:
+            assert await uow.days.get_by_date(other.id, target) is None
+        with pytest.raises(RuntimeError, match="rollback test"):
+            async with SqlAlchemyUnitOfWork(factory) as uow:
+                await uow.users.lock(user.id)
+                changed = await uow.days.get_by_date(user.id, target)
+                assert changed is not None
+                changed.save_value(state.current_version, 3)
+                await uow.days.save(changed)
+                raise RuntimeError("rollback test")
+        async with SqlAlchemyUnitOfWork(factory) as uow:
+            after_rollback = await uow.days.get_by_date(user.id, target)
+        assert after_rollback is not None
+        assert after_rollback.response.answers[state.id].value == 5
 
         await AttachFieldToQuestionnaireUseCase(SqlAlchemyUnitOfWork(factory)).execute(
             AttachFieldToQuestionnaire(user.id, state.id, QuestionnaireKind.EVENT)
