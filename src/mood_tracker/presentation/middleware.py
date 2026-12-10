@@ -5,6 +5,7 @@ from functools import partial
 from typing import Any, cast, override
 
 from aiogram import BaseMiddleware
+from aiogram.enums import ChatType
 from aiogram.types import CallbackQuery, InaccessibleMessage, TelegramObject, Update
 
 from mood_tracker.presentation.rendering.calendar import MonthCalendarImageService
@@ -38,8 +39,18 @@ class ApplicationMiddleware(BaseMiddleware):
         if not isinstance(event, Update):
             return None
         if event.message is not None and event.message.from_user is not None:
+            if event.message.chat.type != ChatType.PRIVATE:
+                return None
             telegram_id = event.message.from_user.id
         elif event.callback_query is not None:
+            message = event.callback_query.message
+            if (
+                message is None
+                or isinstance(message, InaccessibleMessage)
+                or message.chat.type != ChatType.PRIVATE
+            ):
+                await event.callback_query.answer()
+                return None
             telegram_id = event.callback_query.from_user.id
         else:
             return None

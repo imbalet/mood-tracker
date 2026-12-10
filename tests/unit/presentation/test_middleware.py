@@ -1,0 +1,72 @@
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from aiogram.types import (
+    CallbackQuery,
+    Chat,
+    InaccessibleMessage,
+    Message,
+    Update,
+    User,
+)
+
+from mood_tracker.presentation.middleware import ApplicationMiddleware
+
+
+def _update(chat_type: str, *, callback: bool = False) -> Update:
+    user = User(id=123, is_bot=False, first_name="Test")
+    chat = Chat(id=123, type=chat_type)
+    message = Message(message_id=1, date=datetime.now(UTC), chat=chat, from_user=user)
+    if callback:
+        query = CallbackQuery(
+            id="q", from_user=user, chat_instance="c", message=message
+        )
+        return Update(update_id=1, callback_query=query)
+    return Update(update_id=1, message=message)
+
+
+@pytest.mark.parametrize("callback", [False, True])
+async def test_private_chat_reaches_handler(callback: bool) -> None:
+    middleware = ApplicationMiddleware(Mock(), Mock(), Mock())
+    handler = AsyncMock(return_value="handled")
+    data = {"state": Mock()}
+
+    result = await middleware(handler, _update("private", callback=callback), data)
+
+    assert result == "handled"
+    assert data["telegram_id"] == 123
+    handler.assert_awaited_once()
+
+
+@pytest.mark.parametrize("callback", [False, True])
+@pytest.mark.parametrize("chat_type", ["group", "supergroup", "channel"])
+async def test_non_private_chat_does_not_reach_handler(
+    callback: bool, chat_type: str
+) -> None:
+    middleware = ApplicationMiddleware(Mock(), Mock(), Mock())
+    handler = AsyncMock()
+    with patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer:
+        await middleware(handler, _update(chat_type, callback=callback), {})
+    handler.assert_not_awaited()
+    assert answer.await_count == int(callback)
+
+
+@pytest.mark.parametrize("inaccessible", [False, True])
+async def test_callback_without_accessible_message_is_rejected(
+    inaccessible: bool,
+) -> None:
+    user = User(id=123, is_bot=False, first_name="Test")
+    message = (
+        InaccessibleMessage(message_id=1, date=0, chat=Chat(id=123, type="private"))
+        if inaccessible
+        else None
+    )
+    query = CallbackQuery(id="q", from_user=user, chat_instance="c", message=message)
+    handler = AsyncMock()
+    with patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer:
+        await ApplicationMiddleware(Mock(), Mock(), Mock())(
+            handler, Update(update_id=1, callback_query=query), {}
+        )
+    handler.assert_not_awaited()
+    answer.assert_awaited_once()
