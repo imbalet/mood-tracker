@@ -1,5 +1,7 @@
+import asyncio
 import os
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from uuid import uuid7
 
 import pytest
 
@@ -20,8 +22,6 @@ class FixedClock:
 
 class Uuid7Generator:
     def new(self):
-        from uuid import uuid7
-
         return uuid7()
 
 
@@ -121,5 +121,25 @@ async def test_questionnaire_persists_soft_deleted_placement() -> None:
 
         assert restored is not None
         assert restored.fields[placement.field_id].deleted_at == FixedClock().now()
+    finally:
+        await engine.dispose()
+
+
+async def test_concurrent_reminder_claim_only_one_wins() -> None:
+    engine, session_factory = create_session_factory(os.environ["TEST_DATABASE_URL"])
+    try:
+        user = await RegisterUserUseCase(
+            SqlAlchemyUnitOfWork(session_factory), FixedClock(), Uuid7Generator()
+        ).execute(RegisterUser(999911, UserTimezone("Europe/Moscow")))
+
+        async def claim() -> bool:
+            async with SqlAlchemyUnitOfWork(session_factory) as uow:
+                result = await uow.notification_deliveries.try_claim(
+                    user.id, date(2025, 1, 2), 1, timedelta(minutes=5)
+                )
+                await uow.commit()
+                return result
+
+        assert sorted(await asyncio.gather(claim(), claim())) == [False, True]
     finally:
         await engine.dispose()

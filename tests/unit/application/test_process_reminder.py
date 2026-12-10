@@ -1,7 +1,10 @@
 from datetime import time, timedelta
 from unittest.mock import AsyncMock
 
-from mood_tracker.application.ports import NotificationDeliveryStatus
+from mood_tracker.application.ports import (
+    NotificationDeliveryStatus,
+    NotificationResult,
+)
 from mood_tracker.application.ports.repositories import NotificationDelivery
 from mood_tracker.application.use_cases import ProcessReminderUseCase
 from mood_tracker.domain.entities import NotificationSettings
@@ -14,6 +17,7 @@ async def test_process_reminder_claims_sends_and_marks_delivery(
 ) -> None:
     user = user_factory.build()
     sender = AsyncMock()
+    sender.send_daily_reminder.return_value = NotificationResult.SENT
     uow.users.get = AsyncMock(return_value=user)
     uow.notification_settings.get = AsyncMock(
         return_value=NotificationSettings(
@@ -39,6 +43,33 @@ async def test_process_reminder_claims_sends_and_marks_delivery(
     uow.notification_deliveries.try_claim.assert_awaited_once()
     uow.notification_deliveries.mark_sent.assert_awaited_once()
     assert uow.commit.await_count == 2
+
+
+async def test_failed_or_blocked_reminder_is_not_marked_sent(
+    uow, user_factory, clock
+) -> None:
+    user = user_factory.build()
+    settings = NotificationSettings(
+        user_id=user.id,
+        is_enabled=True,
+        reminder_time=time(14),
+        repeat_interval=timedelta(hours=2),
+        max_reminders_per_day=1,
+    )
+    uow.users.get = AsyncMock(return_value=user)
+    uow.notification_settings.get = AsyncMock(return_value=settings)
+    uow.days.get_by_date = AsyncMock(return_value=None)
+    uow.notification_deliveries.get_deliveries = AsyncMock(return_value=[])
+    uow.notification_deliveries.try_claim = AsyncMock(return_value=True)
+    for result in (NotificationResult.FAILED, NotificationResult.BLOCKED):
+        sender = AsyncMock()
+        sender.send_daily_reminder.return_value = result
+        await ProcessReminderUseCase(
+            uow, sender, ReminderPolicy(timedelta(hours=4)), clock
+        ).execute(user.id)
+        uow.notification_deliveries.mark_sent.assert_not_awaited()
+    assert settings.is_enabled is False
+    uow.notification_settings.save.assert_awaited_once_with(settings)
 
 
 async def test_process_reminder_does_not_send_for_completed_day(

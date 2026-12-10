@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from mood_tracker.application.ports import (
     Clock,
     NotificationDeliveryStatus,
+    NotificationResult,
     NotificationSender,
     UnitOfWork,
 )
@@ -21,7 +22,7 @@ from mood_tracker.domain.reminder_policy import ReminderPolicy
 class ProcessReminderUseCase:
     """Send at most one reminder that is due for a user's local calendar day."""
 
-    _CLAIM_TIMEOUT = timedelta(minutes=10)
+    _CLAIM_TIMEOUT = timedelta(minutes=5)
 
     def __init__(
         self,
@@ -82,11 +83,23 @@ class ProcessReminderUseCase:
                 return
             await self._uow.commit()
 
-        await self._notification_sender.send_daily_reminder(user)
+        result = await self._notification_sender.send_daily_reminder(user)
+        if result is NotificationResult.BLOCKED:
+
+            async def disable_reminders() -> None:
+                settings = await self._uow.notification_settings.get(user.id)
+                if settings is not None and settings.is_enabled:
+                    settings.is_enabled = False
+                    await self._uow.notification_settings.save(settings)
+
+            await execute_transaction(self._uow, disable_reminders)
+            return
+        if result is not NotificationResult.SENT:
+            return
 
         async def mark_sent() -> None:
             await self._uow.notification_deliveries.mark_sent(
-                user.id, local_date, reminder_number, now
+                user.id, local_date, reminder_number, self._clock.now()
             )
 
         await execute_transaction(self._uow, mark_sent)

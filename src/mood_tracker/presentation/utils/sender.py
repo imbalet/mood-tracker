@@ -1,12 +1,15 @@
 """Resilient Telegram message delivery shared by presentation handlers."""
 
+import asyncio
 import logging
 
 from aiogram import Bot
 from aiogram.exceptions import (
     TelegramBadRequest,
     TelegramForbiddenError,
+    TelegramNetworkError,
     TelegramRetryAfter,
+    TelegramServerError,
 )
 from aiogram.types import (
     InlineKeyboardButton,
@@ -15,6 +18,7 @@ from aiogram.types import (
     Message,
 )
 
+from mood_tracker.application.ports import NotificationResult
 from mood_tracker.domain.entities import UserProfile
 from mood_tracker.presentation.callbacks.callbacks import MenuCallback, MenuSection
 
@@ -55,30 +59,57 @@ class Sender:
             )
             return None
 
-    # TODO: посмотреть слоп
-    async def send_daily_reminder(self, user: UserProfile) -> None:
+    async def send_daily_reminder(self, user: UserProfile) -> NotificationResult:
         """Send a reminder directly to a registered Telegram chat."""
-        try:
-            await self._bot.send_message(
-                chat_id=user.telegram_id,
-                text="📝 Напоминание: запись о сегодняшнем состоянии ещё не завершена.",
-                reply_markup=InlineKeyboardMarkup(
-                    inline_keyboard=[
-                        [
-                            InlineKeyboardButton(
-                                callback_data=MenuCallback(
-                                    section=MenuSection.TODAY
-                                ).pack(),
-                                text="Заполнить",
-                            )
-                        ]
-                    ]
-                ),
-            )
-        except TelegramForbiddenError:
-            logger.info("Bot is blocked by chat %s", user.telegram_id)
-        except TelegramBadRequest:
-            logger.exception("Telegram rejected reminder for chat %s", user.telegram_id)
+        for attempt in range(3):
+            try:
+                async with asyncio.timeout(30):
+                    await self._bot.send_message(
+                        chat_id=user.telegram_id,
+                        text=(
+                            "📝 Напоминание: запись о сегодняшнем состоянии "
+                            "ещё не завершена."
+                        ),
+                        reply_markup=InlineKeyboardMarkup(
+                            inline_keyboard=[
+                                [
+                                    InlineKeyboardButton(
+                                        callback_data=MenuCallback(
+                                            section=MenuSection.TODAY
+                                        ).pack(),
+                                        text="Заполнить",
+                                    )
+                                ]
+                            ]
+                        ),
+                    )
+                logger.info("Reminder sent for user %s", user.id)
+                return NotificationResult.SENT
+            except TelegramForbiddenError as error:
+                if error.message.removeprefix("Forbidden: ").strip() == (
+                    "bot was blocked by the user"
+                ):
+                    logger.warning("Reminder disabled: bot blocked by user %s", user.id)
+                    return NotificationResult.BLOCKED
+                logger.warning("Telegram forbids reminder for user %s", user.id)
+                return NotificationResult.FAILED
+            except TelegramRetryAfter as error:
+                delay = error.retry_after
+                if delay > 30 or attempt == 2:
+                    logger.warning("Reminder rate limited for user %s", user.id)
+                    return NotificationResult.FAILED
+            except (TelegramNetworkError, TelegramServerError, TimeoutError) as error:
+                if attempt == 2:
+                    logger.warning(
+                        "Reminder failed for user %s: %s", user.id, type(error).__name__
+                    )
+                    return NotificationResult.FAILED
+                delay = attempt + 1
+            except TelegramBadRequest:
+                logger.warning("Telegram rejected reminder for user %s", user.id)
+                return NotificationResult.FAILED
+            await asyncio.sleep(delay)
+        raise AssertionError("Reminder retry loop must return")
 
     async def edit(
         self,
