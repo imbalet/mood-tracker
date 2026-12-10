@@ -84,6 +84,7 @@ class NotificationDeliveriesOrm(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    retry_not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class FieldOrm(Timestamped, Base):

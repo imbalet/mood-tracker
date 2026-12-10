@@ -12,5 +12,11 @@ class NotificationResult(StrEnum):
     FAILED = "failed"
 
 
+class NotificationRateLimited(Exception):
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = retry_after
+        super().__init__("Reminder delivery rate limited")
+
+
 class NotificationSender(Protocol):
     async def send_daily_reminder(self, user: UserProfile) -> NotificationResult: ...

@@ -1,5 +1,6 @@
 from unittest.mock import AsyncMock, patch
 
+import pytest
 from aiogram.exceptions import (
     TelegramBadRequest,
     TelegramForbiddenError,
@@ -9,6 +10,7 @@ from aiogram.exceptions import (
 from aiogram.methods import EditMessageText, SendMessage
 
 from mood_tracker.application.ports import NotificationResult
+from mood_tracker.application.ports.notifications import NotificationRateLimited
 from mood_tracker.presentation.utils.sender import Sender, _is_not_modified
 
 
@@ -61,10 +63,9 @@ async def test_reminder_respects_long_rate_limit(user_factory) -> None:
     bot.send_message.side_effect = TelegramRetryAfter(
         SendMessage(chat_id=1, text="test"), "rate limit", retry_after=31
     )
-    assert (
+    with pytest.raises(NotificationRateLimited) as error:
         await Sender(bot).send_daily_reminder(user_factory.build())
-        is NotificationResult.FAILED
-    )
+    assert error.value.retry_after == 31
     assert bot.send_message.await_count == 1
 
 

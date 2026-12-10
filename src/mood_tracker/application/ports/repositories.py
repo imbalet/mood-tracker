@@ -61,6 +61,10 @@ class NotificationDeliveryRepository(Protocol):
         sent_at: datetime,
     ) -> None: ...
 
+    async def defer_until(
+        self, user_id: UUID, local_date: date, reminder_number: int, until: datetime
+    ) -> None: ...
+
 
 class UserRepository(Protocol):
     """Persist and retrieve user profiles."""

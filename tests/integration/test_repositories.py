@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import uuid7
 
 import pytest
+from sqlalchemy import update
 
 from mood_tracker.application.contracts.events import CreateEvent
 from mood_tracker.application.contracts.users import RegisterUser
@@ -15,6 +16,7 @@ from mood_tracker.domain.enums import (
     QuestionnaireKind,
 )
 from mood_tracker.domain.value_objects import UserTimezone
+from mood_tracker.infrastructure.db.models import NotificationDeliveriesOrm
 from mood_tracker.infrastructure.db.session import create_session_factory
 from mood_tracker.infrastructure.db.uow import SqlAlchemyUnitOfWork
 
@@ -170,5 +172,47 @@ async def test_questionnaire_moves_adjacent_fields() -> None:
             original[0],
             *original[2:],
         ]
+    finally:
+        await engine.dispose()
+
+
+async def test_reminder_retry_deadline_survives_new_session() -> None:
+    engine, session_factory = create_session_factory(os.environ["TEST_DATABASE_URL"])
+    try:
+        user = await RegisterUserUseCase(
+            SqlAlchemyUnitOfWork(session_factory), FixedClock(), Uuid7Generator()
+        ).execute(RegisterUser(999914, UserTimezone("Europe/Moscow")))
+        target = date(2025, 1, 2)
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            assert await uow.notification_deliveries.try_claim(
+                user.id, target, 1, timedelta(minutes=5)
+            )
+            await uow.notification_deliveries.defer_until(
+                user.id, target, 1, datetime.now(UTC) + timedelta(minutes=15)
+            )
+            await uow.commit()
+        async with session_factory() as session:
+            await session.execute(
+                update(NotificationDeliveriesOrm)
+                .where(NotificationDeliveriesOrm.user_id == user.id)
+                .values(claimed_at=datetime.now(UTC) - timedelta(minutes=6))
+            )
+            await session.commit()
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            assert not await uow.notification_deliveries.try_claim(
+                user.id, target, 1, timedelta(minutes=5)
+            )
+        async with session_factory() as session:
+            await session.execute(
+                update(NotificationDeliveriesOrm)
+                .where(NotificationDeliveriesOrm.user_id == user.id)
+                .values(retry_not_before=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await session.commit()
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            assert await uow.notification_deliveries.try_claim(
+                user.id, target, 1, timedelta(minutes=5)
+            )
+            await uow.commit()
     finally:
         await engine.dispose()

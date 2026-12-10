@@ -13,6 +13,7 @@ from mood_tracker.application.ports import (
     NotificationSender,
     UnitOfWork,
 )
+from mood_tracker.application.ports.notifications import NotificationRateLimited
 from mood_tracker.application.use_cases._loaders import require_user
 from mood_tracker.application.use_cases._transactions import execute_transaction
 from mood_tracker.domain.enums import DayStatus
@@ -83,7 +84,18 @@ class ProcessReminderUseCase:
                 return
             await self._uow.commit()
 
-        result = await self._notification_sender.send_daily_reminder(user)
+        try:
+            result = await self._notification_sender.send_daily_reminder(user)
+        except NotificationRateLimited as error:
+            retry_at = self._clock.now() + timedelta(seconds=error.retry_after)
+
+            async def defer_delivery() -> None:
+                await self._uow.notification_deliveries.defer_until(
+                    user.id, local_date, reminder_number, retry_at
+                )
+
+            await execute_transaction(self._uow, defer_delivery)
+            return
         if result is NotificationResult.BLOCKED:
 
             async def disable_reminders() -> None:

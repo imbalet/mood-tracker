@@ -19,6 +19,7 @@ from aiogram.types import (
 )
 
 from mood_tracker.application.ports import NotificationResult
+from mood_tracker.application.ports.notifications import NotificationRateLimited
 from mood_tracker.domain.entities import UserProfile
 from mood_tracker.presentation.callbacks.callbacks import MenuCallback, MenuSection
 
@@ -97,7 +98,7 @@ class Sender:
                 delay = error.retry_after
                 if delay > 30 or attempt == 2:
                     logger.warning("Reminder rate limited for user %s", user.id)
-                    return NotificationResult.FAILED
+                    raise NotificationRateLimited(delay) from error
             except (TelegramNetworkError, TelegramServerError, TimeoutError) as error:
                 if attempt == 2:
                     logger.warning(

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast, override
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -151,9 +151,14 @@ class SqlAlchemyNotificationDeliveryRepository(NotificationDeliveryRepository):
                 NotificationDeliveriesOrm.status
                 == NotificationDeliveryStatus.claimed.value,
                 NotificationDeliveriesOrm.claimed_at <= claimed_at,
+                or_(
+                    NotificationDeliveriesOrm.retry_not_before.is_(None),
+                    NotificationDeliveriesOrm.retry_not_before <= now,
+                ),
             )
             .values(
                 claimed_at=now,
+                retry_not_before=None,
             )
         )
 
@@ -161,6 +166,22 @@ class SqlAlchemyNotificationDeliveryRepository(NotificationDeliveryRepository):
         result = cast(CursorResult[Any], result)
 
         return result.rowcount == 1
+
+    @override
+    async def defer_until(
+        self, user_id: UUID, local_date: date, reminder_number: int, until: datetime
+    ) -> None:
+        await self._session.execute(
+            update(NotificationDeliveriesOrm)
+            .where(
+                NotificationDeliveriesOrm.user_id == user_id,
+                NotificationDeliveriesOrm.local_date == local_date,
+                NotificationDeliveriesOrm.reminder_number == reminder_number,
+                NotificationDeliveriesOrm.status
+                == NotificationDeliveryStatus.claimed.value,
+            )
+            .values(retry_not_before=until)
+        )
 
     @override
     async def mark_sent(

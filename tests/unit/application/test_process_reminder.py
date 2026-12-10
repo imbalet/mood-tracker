@@ -5,6 +5,7 @@ from mood_tracker.application.ports import (
     NotificationDeliveryStatus,
     NotificationResult,
 )
+from mood_tracker.application.ports.notifications import NotificationRateLimited
 from mood_tracker.application.ports.repositories import NotificationDelivery
 from mood_tracker.application.use_cases import ProcessReminderUseCase
 from mood_tracker.domain.entities import NotificationSettings
@@ -98,3 +99,32 @@ async def test_process_reminder_does_not_send_for_completed_day(
 
     sender.send_daily_reminder.assert_not_awaited()
     uow.notification_deliveries.try_claim.assert_not_awaited()
+
+
+async def test_rate_limit_defers_without_marking_sent(uow, user_factory, clock) -> None:
+    user = user_factory.build()
+    uow.users.get = AsyncMock(return_value=user)
+    uow.notification_settings.get = AsyncMock(
+        return_value=NotificationSettings(
+            user_id=user.id,
+            is_enabled=True,
+            reminder_time=time(14),
+            repeat_interval=timedelta(days=1),
+            max_reminders_per_day=1,
+        )
+    )
+    uow.days.get_by_date = AsyncMock(return_value=None)
+    uow.notification_deliveries.get_deliveries = AsyncMock(return_value=[])
+    uow.notification_deliveries.try_claim = AsyncMock(return_value=True)
+    sender = AsyncMock()
+    sender.send_daily_reminder.side_effect = NotificationRateLimited(900)
+    await ProcessReminderUseCase(
+        uow, sender, ReminderPolicy(timedelta(hours=4)), clock
+    ).execute(user.id)
+    uow.notification_deliveries.defer_until.assert_awaited_once_with(
+        user.id,
+        user.timezone.local_date_at(clock.now()),
+        1,
+        clock.now() + timedelta(seconds=900),
+    )
+    uow.notification_deliveries.mark_sent.assert_not_awaited()
