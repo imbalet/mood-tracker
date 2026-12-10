@@ -7,6 +7,8 @@ TEST_COMPOSE := docker compose --project-name mood-tracker-integration -f docker
 
 lint:
 	uv run ruff check src tests alembic
+
+typecheck:
 	uv run mypy
 
 format:
