@@ -223,11 +223,15 @@ class DayCardScreen(Screen):
         )
 
         for action in actions:
-            text = TEXTS[
-                TextKey.EDIT_FIELD
-                if action.action is DayFieldAction.EDIT
-                else TextKey.ADD_FIELD_VALUE
-            ].format(name=action.name, emoji=action.emoji)
+            text = (
+                TEXTS[
+                    TextKey.EDIT_FIELD
+                    if action.action is DayFieldAction.EDIT
+                    else TextKey.ADD_FIELD_VALUE
+                ]
+                .format(name=action.name, emoji=action.emoji)
+                .lstrip()
+            )
             self._kbuilder.row(
                 (text, EditDayValueCallback(day=day, field_id=action.field_id))
             )

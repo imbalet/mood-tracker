@@ -3,6 +3,7 @@ from uuid import uuid7
 from mood_tracker.application.contracts.diary import DayForm
 from mood_tracker.domain.entities import (
     Answer,
+    FieldDisplayConfig,
     FieldVersion,
     OrdinalConfig,
     OrdinalOption,
@@ -76,6 +77,23 @@ def test_day_card_keyboard_allows_editing_and_adding_current_active_fields(
         ["＋ Добавить событие"],
         ["🏠 В меню"],
     ]
+
+
+def test_day_card_action_keeps_emoji(day_factory, field_factory) -> None:
+    field = field_factory.scale(display_config=FieldDisplayConfig(emoji="🌙"))
+    day = day_factory.build()
+    form = DayForm(
+        day.date,
+        day,
+        (field,),
+        next_field=None,
+        placements={field.id: QuestionnaireField(field.id, 0)},
+    )
+
+    markup = DayCardScreen(form=form).render().reply_markup
+
+    assert markup is not None
+    assert markup.inline_keyboard[0][0].text == "🌙 Добавить: Состояние"
 
 
 def test_day_view_uses_the_saved_ordinal_version(day_factory, field_factory) -> None:
