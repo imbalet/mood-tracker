@@ -7,9 +7,17 @@ import pytest
 from sqlalchemy import update
 
 from mood_tracker.application.contracts.events import CreateEvent
+from mood_tracker.application.contracts.questionnaires import (
+    AttachFieldToQuestionnaire,
+    MoveQuestionnaireField,
+)
 from mood_tracker.application.contracts.users import RegisterUser
 from mood_tracker.application.errors import IdentifierCollision
 from mood_tracker.application.use_cases import CreateEventUseCase, RegisterUserUseCase
+from mood_tracker.application.use_cases.fields import (
+    AttachFieldToQuestionnaireUseCase,
+    MoveQuestionnaireFieldUseCase,
+)
 from mood_tracker.domain.enums import (
     MoveDirection,
     QuestionnaireFieldRole,
@@ -214,5 +222,50 @@ async def test_reminder_retry_deadline_survives_new_session() -> None:
                 user.id, target, 1, timedelta(minutes=5)
             )
             await uow.commit()
+    finally:
+        await engine.dispose()
+
+
+async def test_event_field_order_with_deleted_field_and_boundaries() -> None:
+    engine, session_factory = create_session_factory(os.environ["TEST_DATABASE_URL"])
+    try:
+        user = await RegisterUserUseCase(
+            SqlAlchemyUnitOfWork(session_factory), FixedClock(), Uuid7Generator()
+        ).execute(RegisterUser(999916, UserTimezone("Europe/Moscow")))
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            fields = await uow.fields.list_for_user(user.id)
+        state = next(field for field in fields if field.name == "Состояние")
+        thoughts = next(field for field in fields if field.name == "Негативные мысли")
+        for field in (state, thoughts):
+            await AttachFieldToQuestionnaireUseCase(
+                SqlAlchemyUnitOfWork(session_factory)
+            ).execute(
+                AttachFieldToQuestionnaire(user.id, field.id, QuestionnaireKind.EVENT)
+            )
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            questionnaire = await uow.questionnaires.get(
+                user.id, QuestionnaireKind.EVENT
+            )
+            assert questionnaire is not None
+            questionnaire.delete(thoughts.id, FixedClock().now())
+            await uow.questionnaires.save(questionnaire)
+            await uow.commit()
+        mover = MoveQuestionnaireFieldUseCase(SqlAlchemyUnitOfWork(session_factory))
+        await mover.execute(
+            MoveQuestionnaireField(
+                user.id, state.id, QuestionnaireKind.EVENT, MoveDirection.UP
+            )
+        )
+        await mover.execute(
+            MoveQuestionnaireField(
+                user.id, state.id, QuestionnaireKind.EVENT, MoveDirection.UP
+            )
+        )
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            saved = await uow.questionnaires.get(user.id, QuestionnaireKind.EVENT)
+        assert saved is not None
+        assert saved.ordered_fields()[0].field_id == state.id
+        assert saved.fields[thoughts.id].deleted_at is not None
+        assert sorted(item.sort_order for item in saved.fields.values()) == [0, 1, 2]
     finally:
         await engine.dispose()
