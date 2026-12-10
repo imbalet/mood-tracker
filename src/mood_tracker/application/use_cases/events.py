@@ -136,6 +136,7 @@ class SaveEventValueUseCase:
 
     async def execute(self, command: SaveEventValue) -> Event:
         async def operation() -> Event:
+            await self._uow.users.lock(command.user_id)
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )
@@ -158,6 +159,7 @@ class SkipEventFieldUseCase:
 
     async def execute(self, command: SkipEventField) -> Event:
         async def operation() -> Event:
+            await self._uow.users.lock(command.user_id)
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )
@@ -183,6 +185,7 @@ class CompleteEventUseCase:
 
     async def execute(self, command: CompleteEvent) -> Event:
         async def operation() -> Event:
+            await self._uow.users.lock(command.user_id)
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )
@@ -211,6 +214,7 @@ class ChangeEventTimeUseCase:
 
     async def execute(self, command: ChangeEventTime) -> Event:
         async def operation() -> Event:
+            await self._uow.users.lock(command.user_id)
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )
@@ -228,6 +232,7 @@ class DeleteEventUseCase:
 
     async def execute(self, command: DeleteEvent) -> None:
         async def operation() -> None:
+            await self._uow.users.lock(command.user_id)
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )

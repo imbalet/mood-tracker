@@ -20,6 +20,7 @@ async def load_day_for_edit(
     field_id: UUID,
 ) -> tuple[Field, Day, bool]:
     """Load an enabled day field and its day, creating a draft when absent."""
+    await uow.users.lock(user_id)
     _, field, _ = await require_enabled_questionnaire_field(
         uow, user_id, QuestionnaireKind.DAY, field_id
     )

@@ -22,6 +22,12 @@ class SqlAlchemyUserRepository(UserRepository):
         return _to_domain(row) if row else None
 
     @override
+    async def lock(self, user_id: UUID) -> None:
+        await self._session.execute(
+            select(UserOrm.id).where(UserOrm.id == user_id).with_for_update()
+        )
+
+    @override
     async def get_by_telegram_id(self, telegram_id: int) -> UserProfile | None:
         row = await self._session.scalar(
             select(UserOrm).where(UserOrm.telegram_id == telegram_id)

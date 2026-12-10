@@ -56,6 +56,7 @@ class ConfirmReferenceUseCase:
         """Confirm a new record or roll back a rejected current reference."""
 
         async def operation() -> None:
+            await self._uow.users.lock(command.user_id)
             day = await require_owned_day(self._uow, command.user_id, command.day_id)
             questionnaire = await require_questionnaire(
                 self._uow, command.user_id, QuestionnaireKind.DAY
