@@ -44,7 +44,13 @@ class SqlAlchemyUserRepository(UserRepository):
     async def add(self, user: UserProfile) -> None:
         self._session.add(
             UserOrm(
-                id=user.id, telegram_id=user.telegram_id, timezone=user.timezone.name
+                id=user.id,
+                telegram_id=user.telegram_id,
+                timezone=user.timezone.name,
+                sequential_day=user.sequential_day,
+                day_question_order=[
+                    str(field_id) for field_id in user.day_question_order
+                ],
             )
         )
 
@@ -53,7 +59,17 @@ class SqlAlchemyUserRepository(UserRepository):
         row = await self._session.get(UserOrm, user.id)
         if row:
             row.timezone = user.timezone.name
+            row.sequential_day = user.sequential_day
+            row.day_question_order = [
+                str(field_id) for field_id in user.day_question_order
+            ]
 
 
 def _to_domain(row: UserOrm) -> UserProfile:
-    return UserProfile(row.id, row.telegram_id, UserTimezone(row.timezone))
+    return UserProfile(
+        row.id,
+        row.telegram_id,
+        UserTimezone(row.timezone),
+        row.sequential_day,
+        [UUID(field_id) for field_id in row.day_question_order],
+    )

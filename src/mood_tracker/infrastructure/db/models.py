@@ -48,6 +48,12 @@ class UserOrm(Timestamped, Base):
     id: Mapped[UUID] = mapped_column(postgresql.UUID(as_uuid=True), primary_key=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False)
+    sequential_day: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    day_question_order: Mapped[list[str]] = mapped_column(
+        postgresql.JSONB, nullable=False, server_default="[]"
+    )
 
 
 class NotificationSettingsOrm(Timestamped, Base):

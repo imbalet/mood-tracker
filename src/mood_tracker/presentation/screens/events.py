@@ -4,7 +4,7 @@ from html import escape
 from typing import ClassVar, override
 from uuid import UUID
 
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, InputRichMessage
 
 from mood_tracker.application.contracts.questionnaires import (
     QuestionnaireFieldItem,
@@ -25,6 +25,7 @@ from mood_tracker.presentation.callbacks.callbacks import (
     EventValueCallback,
     MenuCallback,
     MenuSection,
+    ReturnDayContextCallback,
     SkipEventFieldCallback,
 )
 from mood_tracker.presentation.constants.text import TEXTS, TextKey
@@ -204,6 +205,7 @@ class EventScreen(Screen):
     current: Event
     items: tuple[QuestionnaireFieldItem, ...]
     profile: UserProfile
+    return_day: str | None = None
 
     # TODO: pass timezone, not a profile
 
@@ -225,14 +227,16 @@ class EventScreen(Screen):
             value = self.current.response.answers.get(item.field.id)
             progress = self.current.response.progress.get(item.field.id)
             if value is not None:
-                rendered_value = self._render_value(
+                rendered = self._render_value(
                     item.field, value.value, value.field_version_id
                 )
-                lines.append(f"<b>{escape(item.field.name)}</b>: {rendered_value}")
+                lines.append(f"<b>{escape(item.field.name)}</b>: {rendered}")
             elif progress is not None and progress.skipped:
                 lines.append(f"<b>{escape(item.field.name)}</b>: пропущено")
-
-        return "\n".join(lines)
+        text = "\n".join(lines)
+        if len(text) > 3500:
+            return InputRichMessage(html=f"<p>{text}</p>")
+        return text
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
@@ -254,7 +258,18 @@ class EventScreen(Screen):
                 TextKey.DELETE,
                 EventCallback(action=EventAction.DELETE, event_id=self.current.id),
             ),
-        ).row((TextKey.BACK_TO_MENU, MenuCallback(section=MenuSection.HOME)))
+        )
+        if self.return_day:
+            self._kbuilder.row(
+                (
+                    TextKey.EVENT_RETURN_TO_DAY,
+                    ReturnDayContextCallback(day=self.return_day),
+                )
+            )
+        else:
+            self._kbuilder.row(
+                (TextKey.BACK_TO_MENU, MenuCallback(section=MenuSection.HOME))
+            )
         return self._kbuilder.as_markup()
 
     @staticmethod

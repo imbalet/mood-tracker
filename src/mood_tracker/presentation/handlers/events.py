@@ -175,6 +175,7 @@ async def open_event(
         callback_data.event_id,
         services,
         update_main_message,
+        return_day=callback_data.day,
     )
 
 
@@ -537,6 +538,7 @@ async def _render_event(
     update_main_message: UpdateMainMessage,
     *,
     create_new: bool = False,
+    return_day: str | None = None,
 ) -> None:
     current = await services.get_event().execute(GetEvent(profile.id, event_id))
     local = current.occurred_at.astimezone(ZoneInfo(current.occurred_timezone.name))
@@ -545,7 +547,13 @@ async def _render_event(
     )
     # TODO: rename
     await update_main_message(
-        EventScreen(local=local, current=current, items=items, profile=profile),
+        EventScreen(
+            local=local,
+            current=current,
+            items=items,
+            profile=profile,
+            return_day=return_day,
+        ),
         create_new=create_new,
     )
 

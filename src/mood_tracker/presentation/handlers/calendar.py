@@ -100,6 +100,7 @@ async def browse_dates(
         if target > today:
             await query.answer("Будущую дату выбрать нельзя.", show_alert=True)
             return
+        await presentation_data.set_sequential_day(False)
         await render_day(
             query, presentation_data, profile, target, services, update_main_message
         )

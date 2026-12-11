@@ -145,11 +145,22 @@ async def test_existing_questionnaire_settings_migrate_to_shared_defaults() -> N
                     {"day": recorded_day},
                 )
             ).scalar_one()
+            settings = (
+                await connection.execute(
+                    text(
+                        "SELECT sequential_day, day_question_order "
+                        "FROM users WHERE id = :id"
+                    ),
+                    {"id": user},
+                )
+            ).one()
         assert rows[shared] == {"value": None}
         assert rows[mixed] is None
         assert rows[state] is None
         assert saved == {"value": "старый ответ"}
         assert status == "complete"
+        assert settings.sequential_day is False
+        assert settings.day_question_order == [str(shared), str(mixed), str(state)]
     finally:
         await engine.dispose()
         async with admin.connect() as connection:

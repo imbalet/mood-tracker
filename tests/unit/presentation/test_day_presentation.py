@@ -1,8 +1,13 @@
+from datetime import UTC, datetime
 from uuid import uuid7
 
+from aiogram.types import InputRichMessage
+
 from mood_tracker.application.contracts.diary import DayForm
+from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities import (
     Answer,
+    Event,
     FieldDefault,
     FieldDisplayConfig,
     FieldVersion,
@@ -13,6 +18,7 @@ from mood_tracker.domain.entities import (
 )
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import DayStatus
+from mood_tracker.domain.value_objects import UserTimezone
 from mood_tracker.presentation.screens.day import (
     DayCardScreen,
     DayValuePromptScreen,
@@ -43,6 +49,74 @@ def test_day_card_shows_saved_values_skips_and_current_prompt(
     assert "<b>Состояние</b>: 6/10" in screen.content
     assert "<b>Комментарий</b>: пропущено" in screen.content
     assert screen.content.endswith("<b>Состояние</b>\nВыбери значение.")
+
+
+def test_day_card_shows_escaped_collapsible_event_and_preserves_full_value(
+    day_factory, field_factory
+) -> None:
+    day = day_factory.build()
+    field = field_factory.text(user_id=day.user_id, name="Описание")
+    event = Event(
+        uuid7(), day.user_id, datetime(2025, 1, 2, 12, tzinfo=UTC), UserTimezone("UTC")
+    )
+    value = "<текст>" * 100
+    event.save_value(field.current_version, value)
+    item = QuestionnaireFieldItem(field, QuestionnaireField(field.id, 0))
+    form = DayForm(day.date, day, (), next_field=None)
+
+    screen = DayCardScreen(form, (event,), (item,)).render()
+
+    assert isinstance(screen.content, InputRichMessage)
+    assert screen.content.html is not None
+    assert "<details>" in screen.content.html
+    assert "&lt;текст&gt;" in screen.content.html
+    assert value == event.response.answers[field.id].value
+    assert screen.reply_markup is not None
+    assert any(
+        "12:00" in button.text
+        for row in screen.reply_markup.inline_keyboard
+        for button in row
+    )
+
+
+def test_day_card_shows_all_event_buttons_without_pagination(day_factory) -> None:
+    day = day_factory.build()
+    events = tuple(
+        Event(
+            uuid7(),
+            day.user_id,
+            datetime(2025, 1, 2, 12, minute, tzinfo=UTC),
+            UserTimezone("UTC"),
+        )
+        for minute in range(11)
+    )
+    form = DayForm(day.date, day, (), next_field=None)
+    screen = DayCardScreen(form, events).render()
+    assert screen.reply_markup is not None
+    buttons = [
+        button.text for row in screen.reply_markup.inline_keyboard for button in row
+    ]
+    assert all(
+        any(f"12:{minute:02}" in text for text in buttons) for minute in range(11)
+    )
+
+
+def test_long_day_answers_remain_visible_without_changing_saved_values(
+    day_factory, field_factory
+) -> None:
+    day = day_factory.build()
+    fields = tuple(field_factory.text(user_id=day.user_id) for _ in range(8))
+    value = "<очень длинный ответ>" * 200
+    for field in fields:
+        day.save_value(field.current_version, value)
+    form = DayForm(day.date, day, fields, None)
+
+    result = DayCardScreen(form).render()
+
+    assert isinstance(result.content, InputRichMessage)
+    assert result.content.html is not None
+    assert result.content.html.count("&lt;очень длинный ответ&gt;") == 1600
+    assert all(day.response.answers[field.id].value == value for field in fields)
 
 
 def test_day_card_keyboard_allows_editing_and_adding_current_active_fields(

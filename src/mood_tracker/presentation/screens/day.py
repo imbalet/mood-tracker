@@ -5,9 +5,10 @@ from typing import ClassVar, override
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, InputRichMessage
 
 from mood_tracker.application.contracts.diary import DayForm, ReferenceReview
+from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities import (
     Event,
     Field,
@@ -15,7 +16,7 @@ from mood_tracker.domain.entities import (
     ScaleConfig,
     TextConfig,
 )
-from mood_tracker.domain.enums import DayStatus, ReferenceType
+from mood_tracker.domain.enums import DayStatus, QuestionnaireFieldRole, ReferenceType
 from mood_tracker.presentation.callbacks.callbacks import (
     ClearDayTextCallback,
     CompleteDayCallback,
@@ -113,6 +114,7 @@ class DayCardScreen(Screen):
 
     form: DayForm
     events: tuple[Event, ...] = ()
+    event_items: tuple[QuestionnaireFieldItem, ...] = ()
 
     @staticmethod
     def _render_value(value: int | str, config: object) -> str:
@@ -226,7 +228,6 @@ class DayCardScreen(Screen):
         lines = [f"<b>{date_label}</b> · {TEXTS[status]}"]
         if not entries:
             lines.append(TEXTS[TextKey.EMPTY_DAY])
-            return "\n\n".join(lines)
         for entry in entries:
             emoji = f"{escape(entry.emoji)} " if entry.emoji else ""
             value = (
@@ -234,9 +235,15 @@ class DayCardScreen(Screen):
                 if entry.is_skipped
                 else entry.rendered_value or ""
             )
-            suffix = " (по умолчанию)" if entry.is_default else ""
+            suffix = TEXTS[TextKey.DAY_DEFAULT_SUFFIX] if entry.is_default else ""
             lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
-        return "\n".join(lines)
+        text = "\n".join(lines)
+        if self.events:
+            context = render_event_context(self.events, self.event_items)
+            return InputRichMessage(html=f"<p>{text}</p>{context}")
+        if len(text) > 3500:
+            return InputRichMessage(html=f"<p>{text}</p>")
+        return text
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
@@ -270,14 +277,16 @@ class DayCardScreen(Screen):
             self._kbuilder.row(
                 (
                     item.label,
-                    EventCallback(action=EventAction.OPEN, event_id=item.event_id),
+                    EventCallback(
+                        action=EventAction.OPEN, event_id=item.event_id, day=day
+                    ),
                 )
             )
         if self.form.day is None or self.form.day.status is DayStatus.DRAFT:
-            self._kbuilder.row(("Завершить день", CompleteDayCallback(day=day)))
+            self._kbuilder.row((TextKey.DAY_FINISH, CompleteDayCallback(day=day)))
         self._kbuilder.row(
             (
-                "＋ Добавить событие",
+                TextKey.DAY_ADD_EVENT,
                 EventCallback(action=EventAction.START, day=day),
             )
         ).row((TextKey.BACK_TO_MENU, MenuCallback(section=MenuSection.HOME)))
@@ -290,6 +299,8 @@ class DayValuePromptScreen(Screen):
 
     view: DayValuePromptView
     error: str | None = None
+    events: tuple[Event, ...] = ()
+    event_items: tuple[QuestionnaireFieldItem, ...] = ()
 
     @staticmethod
     def _card_text(view: DayCardView) -> str:
@@ -306,20 +317,26 @@ class DayValuePromptScreen(Screen):
                 if entry.is_skipped
                 else entry.rendered_value or ""
             )
-            suffix = " (по умолчанию)" if getattr(entry, "is_default", False) else ""
+            suffix = TEXTS[TextKey.DAY_DEFAULT_SUFFIX] if entry.is_default else ""
             lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
         return "\n".join(lines)
 
     @override
     def _text(self) -> ScreenContent:
         prompt = (
-            f"<b>{escape(self.view.field_name)}</b>\nОтправь текст."
+            TEXTS[TextKey.DAY_TEXT_PROMPT].format(name=escape(self.view.field_name))
             if self.view.kind is DayPromptKind.TEXT
             else TEXTS[TextKey.SELECT_VALUE].format(name=escape(self.view.field_name))
         )
         parts = [self._card_text(self.view.card), self.error, prompt]
 
-        return "\n\n".join(part for part in parts if part)
+        text = "\n\n".join(part for part in parts if part)
+        if self.events:
+            context = render_event_context(self.events, self.event_items)
+            return InputRichMessage(html=f"<p>{text}</p>{context}")
+        if len(text) > 3500:
+            return InputRichMessage(html=f"<p>{text}</p>")
+        return text
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
@@ -347,9 +364,23 @@ class DayValuePromptScreen(Screen):
         if self.view.can_clear:
             self._kbuilder.row(
                 (
-                    "Очистить ответ",
+                    TextKey.DAY_CLEAR_ANSWER,
                     ClearDayTextCallback(
                         day=self.view.card.day, field_id=self.view.field_id
+                    ),
+                )
+            )
+        for event in self.events:
+            label = event.occurred_at.astimezone(
+                ZoneInfo(event.occurred_timezone.name)
+            ).strftime("%H:%M")
+            self._kbuilder.row(
+                (
+                    label,
+                    EventCallback(
+                        action=EventAction.OPEN,
+                        event_id=event.id,
+                        day=self.view.card.day,
                     ),
                 )
             )
@@ -357,6 +388,65 @@ class DayValuePromptScreen(Screen):
             (TextKey.BACK_TO_DAY, OpenDayCallback(day=self.view.card.day))
         )
         return self._kbuilder.as_markup()
+
+
+def render_event_context(
+    events: tuple[Event, ...], items: tuple[QuestionnaireFieldItem, ...]
+) -> str:
+    """Show compact context without embedding unbounded user data in a screen."""
+    blocks = [f"<p><b>{TEXTS[TextKey.DAY_EVENTS_TITLE]}</b></p>"]
+    for event in events:
+        time = event.occurred_at.astimezone(
+            ZoneInfo(event.occurred_timezone.name)
+        ).strftime("%H:%M")
+        lines: list[str] = []
+        description = next(
+            (
+                event.response.answers[item.field.id].value
+                for item in items
+                if item.placement.role is QuestionnaireFieldRole.EVENT_DESCRIPTION
+                and item.field.id in event.response.answers
+                and isinstance(event.response.answers[item.field.id].value, str)
+            ),
+            "",
+        )
+        preview = str(description)[:80] + ("…" if len(str(description)) > 80 else "")
+        remaining = min(600, 9000 // max(len(events), 1))
+        for item in items:
+            answer = event.response.answers.get(item.field.id)
+            if answer is None:
+                continue
+            version = item.field.get_version(answer.field_version_id)
+            if remaining <= 0:
+                lines.append("…")
+                break
+            config = version.config if version else None
+            raw = str(answer.value)
+            if isinstance(config, OrdinalConfig) and isinstance(answer.value, int):
+                raw = next(
+                    (
+                        option.label
+                        for option in config.options
+                        if option.value == answer.value
+                    ),
+                    raw,
+                )
+            elif isinstance(config, ScaleConfig):
+                raw = f"{raw}/{config.maximum}"
+            name = item.field.name[:100]
+            allowed = min(250, max(0, remaining - len(name) - 20))
+            value = raw[:allowed] + ("…" if len(raw) > allowed else "")
+            rendered = escape(value)
+            if isinstance(config, TextConfig):
+                rendered = f"<code>{rendered}</code>"
+            remaining -= len(value) + len(name) + 20
+            lines.append(f"<b>{escape(name)}</b>: {rendered}")
+            if len(lines) == 10:
+                break
+        summary = escape(f"{time} {preview}".strip())
+        body = "<br>".join(lines) or TEXTS[TextKey.DAY_EVENTS_NO_ANSWERS]
+        blocks.append(f"<details><summary>{summary}</summary><p>{body}</p></details>")
+    return "".join(blocks)
 
 
 def make_day_card_view(form: DayForm, events: tuple[Event, ...] = ()) -> DayCardView:

@@ -15,6 +15,7 @@ from mood_tracker.application.use_cases._transactions import (
     execute_write,
 )
 from mood_tracker.domain.entities import NotificationSettings, UserProfile
+from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.factories import (
     DefaultProfileIds,
     create_default_profile_setup,
@@ -50,6 +51,12 @@ class RegisterUserUseCase:
             )
             fields = setup.fields
             questionnaires = setup.questionnaires
+            day_questionnaire = next(
+                q for q in questionnaires if q.kind is QuestionnaireKind.DAY
+            )
+            user.day_question_order = [
+                p.field_id for p in day_questionnaire.ordered_fields()
+            ]
             await self._uow.users.add(user)
             # TODO: maybe refactor
             for field in fields:

@@ -18,18 +18,31 @@ from mood_tracker.application.contracts.diary import (
     SkipDayText,
 )
 from mood_tracker.application.contracts.events import GetEventsForDate
+from mood_tracker.application.contracts.questionnaires import (
+    ListQuestionnaireFields,
+    QuestionnaireFieldItem,
+)
 from mood_tracker.application.errors import DayNotFound, FieldNotFound
-from mood_tracker.domain.entities import Field, UserProfile
+from mood_tracker.application.use_cases.day_settings import ordered_questions
+from mood_tracker.domain.entities import Event, Field, TextConfig, UserProfile
+from mood_tracker.domain.enums import (
+    DayStatus,
+    QuestionnaireFieldRole,
+    QuestionnaireKind,
+)
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
 from mood_tracker.presentation.callbacks.callbacks import (
     ClearDayTextCallback,
     CompleteDayCallback,
+    DayModeCallback,
+    DayQuestionMoveCallback,
     DayValueCallback,
     EditDayValueCallback,
     MenuCallback,
     MenuSection,
     OpenDayCallback,
     ReferenceCallback,
+    ReturnDayContextCallback,
     SkipTextCallback,
 )
 from mood_tracker.presentation.constants import TEXTS, TextKey
@@ -43,6 +56,7 @@ from mood_tracker.presentation.screens.day import (
     make_day_value_prompt_view,
     make_reference_review_view,
 )
+from mood_tracker.presentation.screens.day_settings import DaySettingsScreen
 from mood_tracker.presentation.services import ApplicationServices
 from mood_tracker.presentation.state import (
     Diary,
@@ -54,6 +68,48 @@ from mood_tracker.presentation.utils.callback_query import CallbackQueryWithMess
 from mood_tracker.presentation.utils.update_message import UpdateMainMessage
 
 router = Router(name="today")
+
+
+@router.callback_query(MenuCallback.filter(F.section == MenuSection.DAY_SETTINGS))
+@router.callback_query(DayModeCallback.filter())
+@router.callback_query(DayQuestionMoveCallback.filter())
+async def day_settings(
+    query: CallbackQueryWithMessage,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+    callback_data: MenuCallback | DayModeCallback | DayQuestionMoveCallback,
+) -> None:
+    profile = await get_user_profile(telegram_id, services)
+    if profile is None:
+        await query.answer(TEXTS[TextKey.START_FIRST], show_alert=True)
+        return
+    if isinstance(callback_data, DayModeCallback):
+        await services.set_day_mode().execute(profile.id, callback_data.sequential)
+    elif isinstance(callback_data, DayQuestionMoveCallback) and callback_data.direction:
+        await services.move_day_question().execute(
+            profile.id, callback_data.field_id, callback_data.direction
+        )
+    if (
+        not isinstance(callback_data, DayQuestionMoveCallback)
+        or callback_data.direction
+    ):
+        profile = await get_user_profile(telegram_id, services)
+    if profile is None:
+        raise StaleCallback
+    items = await services.list_questionnaire_fields().execute(
+        ListQuestionnaireFields(profile.id, QuestionnaireKind.DAY)
+    )
+    await state.set_state(None)
+    await presentation_data.clear_flow()
+    selected_id = (
+        callback_data.field_id
+        if isinstance(callback_data, DayQuestionMoveCallback)
+        else None
+    )
+    await update_main_message(DaySettingsScreen(profile, items, selected_id))
 
 
 @router.callback_query(MenuCallback.filter(F.section == MenuSection.TODAY))
@@ -74,13 +130,31 @@ async def open_today_from_menu(
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
+    form = await services.get_day().execute(GetDay(profile.id, _today(profile)))
+    sequential = profile.sequential_day and (
+        form.day is None or form.day.status is DayStatus.DRAFT
+    )
+    await presentation_data.set_sequential_day(sequential)
+    if sequential:
+        await _continue_sequential(
+            event,
+            state,
+            presentation_data,
+            profile,
+            form.day_date,
+            services,
+            update_main_message,
+            form=form,
+        )
+        return
     await render_day(
         event,
         presentation_data,
         profile,
-        _today(profile),
+        form.day_date,
         services,
         update_main_message,
+        form=form,
     )
 
 
@@ -113,8 +187,14 @@ async def save_value(
             ReferenceReviewScreen(make_reference_review_view(review)),
         )
     else:
-        await render_day(
-            query, presentation_data, profile, day_date, services, update_main_message
+        await _render_after_answer(
+            query,
+            state,
+            presentation_data,
+            profile,
+            day_date,
+            services,
+            update_main_message,
         )
 
 
@@ -132,8 +212,51 @@ async def open_day_card(
     profile, day_date = await _get_day_context(callback_data.day, telegram_id, services)
     await state.set_state(None)
     await presentation_data.clear_flow()
+    await presentation_data.set_sequential_day(False)
+    await _render_after_answer(
+        query,
+        state,
+        presentation_data,
+        profile,
+        day_date,
+        services,
+        update_main_message,
+    )
+
+
+@router.callback_query(ReturnDayContextCallback.filter())
+async def return_day_context(
+    query: CallbackQueryWithMessage,
+    callback_data: ReturnDayContextCallback,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    profile, day_date = await _get_day_context(callback_data.day, telegram_id, services)
+    field_id = await presentation_data.day_prompt()
+    if field_id is not None:
+        form = await services.get_day().execute(GetDay(profile.id, day_date))
+        field = next((field for field in form.fields if field.id == field_id), None)
+        if field is not None:
+            await _prompt_field(
+                query,
+                state,
+                presentation_data,
+                form,
+                field,
+                update_main_message,
+                services=services,
+            )
+            return
     await render_day(
-        query, presentation_data, profile, day_date, services, update_main_message
+        query,
+        presentation_data,
+        profile,
+        day_date,
+        services,
+        update_main_message,
     )
 
 
@@ -177,9 +300,7 @@ async def complete_day(
     try:
         await services.complete_day().execute(CompleteDay(profile.id, day_date))
     except IncompleteDay:
-        await query.answer(
-            "Заполни все поля без значения по умолчанию.", show_alert=True
-        )
+        await query.answer(TEXTS[TextKey.DAY_MISSING_REQUIRED], show_alert=True)
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
@@ -241,8 +362,9 @@ async def confirm_reference(
         await query.answer(TEXTS[TextKey.DAY_UNAVAILABLE], show_alert=True)
         return
     await query.answer()
-    await render_day(
+    await _render_after_answer(
         query,
+        state,
         presentation_data,
         profile,
         _today(profile),
@@ -272,7 +394,13 @@ async def edit_value(
         return
     await query.answer()
     await _prompt_field(
-        query, state, presentation_data, form, field, update_main_message
+        query,
+        state,
+        presentation_data,
+        form,
+        field,
+        update_main_message,
+        services=services,
     )
 
 
@@ -312,8 +440,9 @@ async def save_text(
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
-    await render_day(
+    await _render_after_answer(
         message,
+        state,
         presentation_data,
         profile,
         form_data.day_date,
@@ -350,6 +479,91 @@ async def _get_day_context(
     return profile, day_date
 
 
+async def _render_after_answer(
+    event: Message | CallbackQueryWithMessage,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    profile: UserProfile,
+    day_date: date,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+    *,
+    create_new: bool = False,
+) -> None:
+    if await presentation_data.is_sequential_day() and day_date == _today(profile):
+        await _continue_sequential(
+            event,
+            state,
+            presentation_data,
+            profile,
+            day_date,
+            services,
+            update_main_message,
+            create_new=create_new,
+        )
+    else:
+        await render_day(
+            event,
+            presentation_data,
+            profile,
+            day_date,
+            services,
+            update_main_message,
+            create_new=create_new,
+        )
+
+
+async def _continue_sequential(
+    event: Message | CallbackQueryWithMessage,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    profile: UserProfile,
+    day_date: date,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+    *,
+    create_new: bool = False,
+    form: DayForm | None = None,
+) -> None:
+    if form is None:
+        form = await services.get_day().execute(GetDay(profile.id, day_date))
+    if form.day is not None and form.day.status is DayStatus.COMPLETE:
+        await presentation_data.set_sequential_day(False)
+    else:
+        items = tuple(
+            QuestionnaireFieldItem(field, form.placements[field.id])
+            for field in form.fields
+            if field.id in form.placements
+        )
+        for item in ordered_questions(profile, items):
+            if (
+                item.placement.is_enabled
+                and item.field.default is None
+                and (form.day is None or item.field.id not in form.day.response.answers)
+            ):
+                await _prompt_field(
+                    event,
+                    state,
+                    presentation_data,
+                    form,
+                    item.field,
+                    update_main_message,
+                    create_new=create_new,
+                    services=services,
+                )
+                return
+    await render_day(
+        event,
+        presentation_data,
+        profile,
+        day_date,
+        services,
+        update_main_message,
+        create_new=create_new,
+        form=form,
+    )
+
+
 async def render_day(
     event: Message | CallbackQueryWithMessage,
     presentation_data: PresentationData,
@@ -359,15 +573,26 @@ async def render_day(
     update_main_message: UpdateMainMessage,
     *,
     create_new: bool = False,
+    form: DayForm | None = None,
 ) -> None:
-    form = await services.get_day().execute(GetDay(profile.id, day_date))
+    await presentation_data.set_day_prompt(None)
+    if form is None:
+        form = await services.get_day().execute(GetDay(profile.id, day_date))
     events = tuple(
         await services.get_events_for_date().execute(
             GetEventsForDate(profile.id, day_date)
         )
     )
+    event_items = (
+        await services.list_questionnaire_fields().execute(
+            ListQuestionnaireFields(profile.id, QuestionnaireKind.EVENT)
+        )
+        if events
+        else ()
+    )
     await update_main_message(
-        DayCardScreen(form=form, events=events), create_new=create_new
+        DayCardScreen(form=form, events=events, event_items=event_items),
+        create_new=create_new,
     )
 
 
@@ -391,11 +616,36 @@ async def _prompt_field(
     update_main_message: UpdateMainMessage,
     *,
     error: str | None = None,
+    create_new: bool = False,
+    services: ApplicationServices,
 ) -> None:
     view = make_day_value_prompt_view(form, field)
+    await presentation_data.set_day_prompt(field.id)
     if view.kind is DayPromptKind.TEXT:
         await state.set_state(Diary.waiting_text)
         await presentation_data.write(DiaryTextData(form.day_date, field.id))
+    events: tuple[Event, ...] = ()
+    event_items: tuple[QuestionnaireFieldItem, ...] = ()
+    placement = form.placements[field.id]
+    if await presentation_data.is_sequential_day() and (
+        placement.role is QuestionnaireFieldRole.DAY_STATE
+        or isinstance(field.current_version.config, TextConfig)
+    ):
+        events = tuple(
+            await services.get_events_for_date().execute(
+                GetEventsForDate(field.user_id, form.day_date)
+            )
+        )
+        if events:
+            event_items = await services.list_questionnaire_fields().execute(
+                ListQuestionnaireFields(field.user_id, QuestionnaireKind.EVENT)
+            )
     await update_main_message(
-        DayValuePromptScreen(view=view, error=error),
+        DayValuePromptScreen(
+            view=view,
+            error=error,
+            events=events,
+            event_items=event_items,
+        ),
+        create_new=create_new,
     )

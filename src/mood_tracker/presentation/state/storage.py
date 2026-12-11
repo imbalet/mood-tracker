@@ -61,6 +61,26 @@ class PresentationData:
         root.pop(_FLOW_KEY, None)
         await self._save(root)
 
+    async def set_sequential_day(self, enabled: bool) -> None:
+        root = await self._root()
+        root["sequential_day"] = enabled
+        await self._save(root)
+
+    async def is_sequential_day(self) -> bool:
+        return (await self._root()).get("sequential_day") is True
+
+    async def set_day_prompt(self, field_id: UUID | None) -> None:
+        root = await self._root()
+        root["day_prompt"] = str(field_id) if field_id else None
+        await self._save(root)
+
+    async def day_prompt(self) -> UUID | None:
+        value = (await self._root()).get("day_prompt")
+        try:
+            return UUID(value) if isinstance(value, str) else None
+        except ValueError:
+            return None
+
     async def main_message_id(self) -> int | None:
         """Return the current editable bot message identifier, if any."""
         screen = _mapping((await self._root()).get(_SCREEN_KEY))

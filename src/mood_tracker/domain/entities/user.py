@@ -1,6 +1,6 @@
 """User profile aggregate for durable account-level settings."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from mood_tracker.domain.value_objects import UserTimezone
@@ -13,6 +13,8 @@ class UserProfile:
     id: UUID
     telegram_id: int
     timezone: UserTimezone
+    sequential_day: bool = False
+    day_question_order: list[UUID] = field(default_factory=list)
 
     def set_timezone(self, timezone: UserTimezone) -> None:
         """Change the timezone used for future user-local operations."""

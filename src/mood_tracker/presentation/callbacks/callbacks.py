@@ -25,6 +25,7 @@ class MenuSection(StrEnum):
     FIELDS = "fields"
     DATES = "dates"
     CALENDAR = "calendar"
+    DAY_SETTINGS = "day_settings"
 
 
 class CalendarImageAction(StrEnum):
@@ -184,6 +185,19 @@ class OpenDayCallback(CallbackData, prefix="day"):
     """Return to one day's interactive summary card."""
 
     day: str
+
+
+class ReturnDayContextCallback(CallbackData, prefix="day_return"):
+    day: str
+
+
+class DayModeCallback(CallbackData, prefix="day_mode"):
+    sequential: bool
+
+
+class DayQuestionMoveCallback(CallbackData, prefix="day_order"):
+    field_id: UUID
+    direction: int
 
 
 class SkipTextCallback(CallbackData, prefix="skip"):

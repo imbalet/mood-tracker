@@ -1,5 +1,7 @@
 from uuid import uuid7
 
+from aiogram.types import InputRichMessage
+
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities import Event, OrdinalOption
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
@@ -62,3 +64,20 @@ def test_event_prompts_escape_field_names(field_factory) -> None:
         content = screen_type(item=item, event_id=field.id).render().content
         assert isinstance(content, str)
         assert "&lt;&amp;&gt;" in content
+
+
+def test_event_card_keeps_long_answer_intact(
+    field_factory, user_factory, fixed_now
+) -> None:
+    user = user_factory.build()
+    field = field_factory.text(user_id=user.id)
+    event = Event(uuid7(), user.id, fixed_now, user.timezone)
+    text = "<" * 4000
+    event.save_value(field.current_version, text)
+    items = (QuestionnaireFieldItem(field, QuestionnaireField(field.id, 0)),)
+
+    screen = EventScreen(fixed_now, event, items, user)
+    rendered = screen.render()
+    assert isinstance(rendered.content, InputRichMessage)
+    assert rendered.content.html is not None
+    assert f"<code>{'&lt;' * 4000}</code>" in rendered.content.html

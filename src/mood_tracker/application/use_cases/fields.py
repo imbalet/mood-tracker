@@ -43,7 +43,8 @@ class CreateFieldUseCase:
         """Create a field and its initial immutable semantic version."""
 
         async def operation() -> Field:
-            await require_user(self._uow, command.user_id)
+            await self._uow.users.lock(command.user_id)
+            user = await require_user(self._uow, command.user_id)
             field_id = self._id_generator.new()
             version = FieldVersion(
                 id=self._id_generator.new(),
@@ -64,6 +65,9 @@ class CreateFieldUseCase:
             )
             questionnaire.attach(field.id)
             await self._uow.questionnaires.save(questionnaire)
+            if command.kind is QuestionnaireKind.DAY:
+                user.day_question_order.append(field.id)
+                await self._uow.users.save(user)
             return field
 
         return await execute_write(self._uow, operation)
@@ -175,6 +179,7 @@ class AttachFieldToQuestionnaireUseCase:
 
     async def execute(self, command: AttachFieldToQuestionnaire) -> Field:
         async def operation() -> Field:
+            await self._uow.users.lock(command.user_id)
             field = await require_owned_field(
                 self._uow, command.user_id, command.field_id
             )
@@ -183,6 +188,11 @@ class AttachFieldToQuestionnaireUseCase:
             )
             questionnaire.attach(command.field_id)
             await self._uow.questionnaires.save(questionnaire)
+            if command.kind is QuestionnaireKind.DAY:
+                user = await require_user(self._uow, command.user_id)
+                if field.id not in user.day_question_order:
+                    user.day_question_order.append(field.id)
+                    await self._uow.users.save(user)
             return field
 
         return await execute_transaction(self._uow, operation)

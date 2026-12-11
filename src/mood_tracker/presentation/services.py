@@ -38,6 +38,10 @@ from mood_tracker.application.use_cases import (
     SkipDayTextUseCase,
     SkipEventFieldUseCase,
 )
+from mood_tracker.application.use_cases.day_settings import (
+    MoveDayQuestionUseCase,
+    SetDayModeUseCase,
+)
 from mood_tracker.domain.reminder_policy import ReminderPolicy
 from mood_tracker.infrastructure.clock import SystemClock
 from mood_tracker.infrastructure.db.uow import SqlAlchemyUnitOfWork
@@ -72,6 +76,12 @@ class ApplicationServices:
 
     def get_day(self) -> GetDayUseCase:
         return GetDayUseCase(self._uow(), SystemClock())
+
+    def set_day_mode(self) -> SetDayModeUseCase:
+        return SetDayModeUseCase(self._uow())
+
+    def move_day_question(self) -> MoveDayQuestionUseCase:
+        return MoveDayQuestionUseCase(self._uow())
 
     def get_month_calendar(self) -> GetMonthCalendarUseCase:
         return GetMonthCalendarUseCase(self._uow())

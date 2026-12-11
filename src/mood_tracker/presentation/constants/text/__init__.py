@@ -3,11 +3,12 @@
 from collections import defaultdict
 from warnings import warn
 
-from . import fields, fields_settings, menu, settings, system
+from . import day, fields, fields_settings, menu, settings, system
 from ._key import TextKey
 
 _TEXTS: dict[TextKey, str] = {
     **menu._TEXTS,
+    **day._TEXTS,
     **system._TEXTS,
     **fields_settings._TEXTS,
     **settings._TEXTS,
