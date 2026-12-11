@@ -31,6 +31,7 @@ from mood_tracker.domain.enums import (
 )
 from mood_tracker.presentation.callbacks.callbacks import (
     AttachFieldCallback,
+    DefaultOptionCallback,
     FieldAction,
     FieldCallback,
     FieldCreateCallback,
@@ -659,6 +660,40 @@ class FieldSettingsQuestionnaireSelectScreen(Screen):
         )
         self._kbuilder.row(
             (TextKey.BACK_TO_MENU, MenuCallback(section=MenuSection.HOME))
+        )
+        return self._kbuilder.as_markup()
+
+
+@dataclass
+class DefaultOptionScreen(Screen):
+    text: ClassVar[str | None] = TEXTS[TextKey.FIELD_DEFAULT_CHOOSE_OPTION]
+    field: Field
+    kind: QuestionnaireKind
+
+    @override
+    def _reply_markup(self) -> InlineKeyboardMarkup | None:
+        config = self.field.current_version.config
+        if not isinstance(config, OrdinalConfig):
+            raise TypeError("Expected an ordinal field")
+        for index, option in enumerate(config.options):
+            self._kbuilder.row(
+                (
+                    option.label,
+                    DefaultOptionCallback(
+                        field_id=self.field.id,
+                        version_id=self.field.current_version.id,
+                        kind=self.kind,
+                        index=index,
+                    ),
+                )
+            )
+        self._kbuilder.row(
+            (
+                TextKey.BACK,
+                FieldCallback(
+                    action=FieldAction.OPEN, field_id=self.field.id, kind=self.kind
+                ),
+            )
         )
         return self._kbuilder.as_markup()
 

@@ -26,7 +26,7 @@ from mood_tracker.application.use_cases._transactions import (
 )
 from mood_tracker.domain.entities import Field, FieldVersion
 from mood_tracker.domain.enums import QuestionnaireFieldRole, QuestionnaireKind
-from mood_tracker.domain.errors import CoreFieldViolation
+from mood_tracker.domain.errors import CoreFieldViolation, InvalidFieldValue
 
 
 class CreateFieldUseCase:
@@ -154,6 +154,11 @@ class SetFieldDefaultUseCase:
             field = await require_owned_field(
                 self._uow, command.user_id, command.field_id
             )
+            if (
+                command.expected_version_id is not None
+                and field.current_version.id != command.expected_version_id
+            ):
+                raise InvalidFieldValue("Field version has changed")
             questionnaire = await require_questionnaire(
                 self._uow, command.user_id, QuestionnaireKind.DAY
             )

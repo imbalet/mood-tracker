@@ -261,6 +261,26 @@ def decode_uuid(value: str) -> UUID:
     return UUID(bytes=base64.urlsafe_b64decode(value + "=="))
 
 
+class DefaultOptionCallback(CallbackData, prefix="defopt"):
+    field_id: UUID
+    version_id: UUID
+    kind: QuestionnaireKind
+    index: int
+
+    @override
+    def _encode_value(self, key: str, value: Any) -> str:
+        if isinstance(value, UUID):
+            return encode_uuid(value)
+        return super()._encode_value(key, value)
+
+    @field_validator("field_id", "version_id", mode="before")
+    @classmethod
+    def decode_compact_uuid(cls, value: Any) -> Any:
+        if isinstance(value, str) and len(value) == 22:
+            return decode_uuid(value)
+        return value
+
+
 class EventValueCallback(CallbackData, prefix="evnt_vle"):
     event_id: UUID
     field_id: UUID

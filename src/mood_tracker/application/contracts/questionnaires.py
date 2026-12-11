@@ -43,6 +43,7 @@ class SetFieldDefault:
     user_id: UUID
     field_id: UUID
     default: FieldDefault | None
+    expected_version_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

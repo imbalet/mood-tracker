@@ -67,6 +67,10 @@ _TEXTS: dict[TextKey, str] = {
     TextKey.FIELD_ORDER_TITLE: "<b>Порядок полей</b>\nВыбери поле для перемещения.",
     TextKey.FIELD_ORDER_SELECTED: "✅ {name}",
     TextKey.FIELD_ORDER_DONE: "Готово",
+    TextKey.FIELD_DEFAULT_CHOOSE_OPTION: "Выбери значение по умолчанию.",
+    TextKey.FIELD_DEFAULT_TEXT_PROMPT: "Отправь текст для значения по умолчанию.",
+    TextKey.FIELD_DEFAULT_NUMBER_PROMPT: "Отправь число по умолчанию.",
+    TextKey.FIELD_DEFAULT_INVALID: "Значение не подходит для поля. Попробуй ещё раз.",
     TextKey.INVALID_FIELD_INPUT: (
         "Не удалось сохранить. Проверь формат и попробуй ещё раз."
     ),

@@ -18,6 +18,7 @@ from mood_tracker.domain.entities import (
     Field,
     FieldDefault,
     FieldDisplayConfig,
+    OrdinalConfig,
     StatePalette,
     TextConfig,
     UserProfile,
@@ -30,6 +31,7 @@ from mood_tracker.domain.errors import (
     QuestionnaireViolation,
 )
 from mood_tracker.presentation.callbacks.callbacks import (
+    DefaultOptionCallback,
     FieldAction,
     FieldCallback,
     PaletteCallback,
@@ -48,6 +50,7 @@ from mood_tracker.presentation.handlers.fields.common import (
 )
 from mood_tracker.presentation.queries import get_owned_field, get_user_profile
 from mood_tracker.presentation.screens.fields import (
+    DefaultOptionScreen,
     DeleteConfirmationScreen,
     PromptEmojiScreen,
     make_palette_view,
@@ -95,12 +98,17 @@ async def change_default(
         await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
         return
     if callback_data.action is FieldAction.DEFAULT_VALUE:
+        if isinstance(field.current_version.config, OrdinalConfig):
+            await state.set_state(None)
+            await presentation_data.clear_flow()
+            await update_main_message(DefaultOptionScreen(field, callback_data.kind))
+            return
         await state.set_state(FieldDisplayChange.waiting_default)
         await presentation_data.write(FieldDefaultData(field.id, callback_data.kind))
         prompt = (
-            "Отправь текст для значения по умолчанию."
+            TEXTS[TextKey.FIELD_DEFAULT_TEXT_PROMPT]
             if isinstance(field.current_version.config, TextConfig)
-            else "Отправь число по умолчанию (для вариантов — номер значения)."
+            else TEXTS[TextKey.FIELD_DEFAULT_NUMBER_PROMPT]
         )
         await update_main_message(prompt)
         return
@@ -114,6 +122,58 @@ async def change_default(
     except CoreFieldViolation, InvalidFieldValue, FieldNotFound:
         await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
         return
+    await _render_default_field(
+        query,
+        presentation_data,
+        profile,
+        field,
+        callback_data.kind,
+        services,
+        update_main_message,
+    )
+
+
+@router.callback_query(DefaultOptionCallback.filter())
+async def choose_default_option(
+    query: CallbackQueryWithMessage,
+    callback_data: DefaultOptionCallback,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    profile = await get_user_profile(telegram_id, services)
+    field = (
+        await get_owned_field(profile, callback_data.field_id, services)
+        if profile
+        else None
+    )
+    if profile is None or field is None:
+        await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
+        return
+    config = field.current_version.config
+    if (
+        field.current_version.id != callback_data.version_id
+        or not isinstance(config, OrdinalConfig)
+        or not 0 <= callback_data.index < len(config.options)
+    ):
+        await query.answer(TEXTS[TextKey.FIELD_VALUE_UNAVAILABLE], show_alert=True)
+        return
+    try:
+        field = await services.set_field_default().execute(
+            SetFieldDefault(
+                profile.id,
+                field.id,
+                FieldDefault(config.options[callback_data.index].value),
+                callback_data.version_id,
+            )
+        )
+    except CoreFieldViolation, InvalidFieldValue, FieldNotFound:
+        await query.answer(TEXTS[TextKey.FIELD_VALUE_UNAVAILABLE], show_alert=True)
+        return
+    await state.set_state(None)
+    await presentation_data.clear_flow()
     await _render_default_field(
         query,
         presentation_data,
@@ -157,7 +217,7 @@ async def save_default(
             SetFieldDefault(profile.id, field.id, FieldDefault(value))
         )
     except ValueError, InvalidFieldValue, CoreFieldViolation:
-        await update_main_message("Значение не подходит для поля. Попробуй ещё раз.")
+        await update_main_message(TEXTS[TextKey.FIELD_DEFAULT_INVALID])
         return
     await state.set_state(None)
     await presentation_data.clear_flow()

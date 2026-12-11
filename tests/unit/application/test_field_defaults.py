@@ -1,5 +1,6 @@
 from datetime import date
 from unittest.mock import AsyncMock
+from uuid import uuid7
 
 import pytest
 
@@ -63,6 +64,19 @@ async def test_state_default_is_forbidden(uow, user_factory, field_factory) -> N
         await SetFieldDefaultUseCase(uow).execute(
             SetFieldDefault(user.id, state.id, FieldDefault(5))
         )
+
+
+async def test_default_rejects_outdated_field_version(
+    uow, user_factory, field_factory
+) -> None:
+    user = user_factory.build()
+    field = field_factory.ordinal(user_id=user.id)
+    uow.fields.get = AsyncMock(return_value=field)
+    with pytest.raises(InvalidFieldValue):
+        await SetFieldDefaultUseCase(uow).execute(
+            SetFieldDefault(user.id, field.id, FieldDefault(1), uuid7())
+        )
+    uow.fields.save.assert_not_awaited()
 
 
 async def test_complete_day_applies_defaults_and_preserves_explicit_skip(
