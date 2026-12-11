@@ -5,6 +5,7 @@ from mood_tracker.domain.entities.event import Event
 from mood_tracker.domain.entities.field import (
     Field,
     FieldConfig,
+    FieldDefault,
     FieldDisplayConfig,
     FieldVersion,
     OrdinalConfig,
@@ -29,6 +30,7 @@ __all__ = [
     "Event",
     "Field",
     "FieldConfig",
+    "FieldDefault",
     "FieldDisplayConfig",
     "FieldVersion",
     "OrdinalConfig",

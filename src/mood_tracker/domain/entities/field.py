@@ -209,6 +209,7 @@ class Field:
     display_config: FieldDisplayConfig
     current_version: FieldVersion
     versions: list[FieldVersion] = field(default_factory=list)
+    default: FieldDefault | None = None
 
     def __post_init__(self) -> None:
         _require_non_empty(self.name, "Field name")
@@ -248,9 +249,26 @@ class Field:
             raise InvalidFieldVersion(msg)
         self.versions.append(version)
         self.current_version = version
+        if self.default is not None and self.default.value is not None:
+            try:
+                version.validate_value(self.default.value)
+            except InvalidFieldValue:
+                self.default = None
+
+    def set_default(self, default: FieldDefault | None) -> None:
+        if default is not None and default.value is not None:
+            self.current_version.validate_value(default.value)
+        self.default = default
 
     def get_version(self, version_id: UUID) -> FieldVersion | None:
         """Return one retained semantic version by its identifier."""
         return next(
             (version for version in self.versions if version.id == version_id), None
         )
+
+
+@dataclass(frozen=True, slots=True)
+class FieldDefault:
+    """A configured default; None means an explicit skipped answer."""
+
+    value: int | str | None

@@ -82,7 +82,6 @@ class SqlAlchemyQuestionnaireRepository(QuestionnaireRepository):
                         field_id=placement.field_id,
                         sort_order=placement.sort_order,
                         is_enabled=placement.is_enabled,
-                        is_required=placement.is_required,
                         role=placement.role.value,
                         deleted_at=placement.deleted_at,
                     )
@@ -90,7 +89,6 @@ class SqlAlchemyQuestionnaireRepository(QuestionnaireRepository):
             else:
                 row.sort_order = placement.sort_order
                 row.is_enabled = placement.is_enabled
-                row.is_required = placement.is_required
                 row.role = placement.role.value
                 row.deleted_at = placement.deleted_at
         for row in existing.values():
@@ -113,7 +111,6 @@ class SqlAlchemyQuestionnaireRepository(QuestionnaireRepository):
                     field_id=field.field_id,
                     sort_order=field.sort_order,
                     is_enabled=field.is_enabled,
-                    is_required=field.is_required,
                     role=QuestionnaireFieldRole(field.role),
                     deleted_at=field.deleted_at,
                 )

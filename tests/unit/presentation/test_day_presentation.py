@@ -3,6 +3,7 @@ from uuid import uuid7
 from mood_tracker.application.contracts.diary import DayForm
 from mood_tracker.domain.entities import (
     Answer,
+    FieldDefault,
     FieldDisplayConfig,
     FieldVersion,
     OrdinalConfig,
@@ -12,7 +13,13 @@ from mood_tracker.domain.entities import (
 )
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import DayStatus
-from mood_tracker.presentation.screens.day import DayCardScreen, DayValuePromptScreen
+from mood_tracker.presentation.screens.day import (
+    DayCardScreen,
+    DayValuePromptScreen,
+)
+from mood_tracker.presentation.screens.day import (
+    make_day_value_prompt_view as make_screen_prompt_view,
+)
 from mood_tracker.presentation.view_models import (
     make_day_card_view,
     make_day_value_prompt_view,
@@ -153,3 +160,52 @@ def test_day_card_escapes_ordinal_labels(day_factory, field_factory) -> None:
 
     assert isinstance(content, str)
     assert "&lt;да&gt; &amp;" in content
+
+
+def test_day_card_shows_defaults_only_before_completion(
+    day_factory, field_factory
+) -> None:
+
+    field = field_factory.text()
+    field.set_default(FieldDefault(None))
+    day = day_factory.build()
+    form = DayForm(
+        day.date,
+        day,
+        (field,),
+        next_field=None,
+        placements={field.id: QuestionnaireField(field.id, 0)},
+    )
+    screen = DayCardScreen(form=form).render()
+    assert isinstance(screen.content, str)
+    assert "пропущено (по умолчанию)" in screen.content
+    assert screen.reply_markup is not None
+    assert any(
+        button.text == "Завершить день"
+        for row in screen.reply_markup.inline_keyboard
+        for button in row
+    )
+    day.status = DayStatus.COMPLETE
+    assert "по умолчанию" not in str(DayCardScreen(form=form).render().content)
+
+
+def test_saved_text_can_be_cleared_but_not_skipped(day_factory, field_factory) -> None:
+
+    field = field_factory.text()
+    field.set_default(FieldDefault(None))
+    day = day_factory.build()
+    day.save_value(field.current_version, "запись")
+    form = DayForm(
+        day.date,
+        day,
+        (field,),
+        next_field=None,
+        placements={field.id: QuestionnaireField(field.id, 0)},
+    )
+    markup = (
+        DayValuePromptScreen(make_screen_prompt_view(form, field)).render().reply_markup
+    )
+    assert markup is not None
+    labels = [button.text for row in markup.inline_keyboard for button in row]
+    assert "Очистить ответ" in labels
+    assert "Пропустить" not in labels

@@ -48,3 +48,4 @@ class FieldDisplayChange(StatesGroup):
 
     waiting_emoji = State()
     waiting_palette = State()
+    waiting_default = State()

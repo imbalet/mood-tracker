@@ -48,6 +48,10 @@ class FieldAction(StrEnum):
     DELETE = "delete"
     CONFIRM_DELETE = "confirm_delete"
     BACK = "back"
+    DEFAULT = "default"
+    DEFAULT_NONE = "default_none"
+    DEFAULT_SKIP = "default_skip"
+    DEFAULT_VALUE = "default_value"
 
 
 class FieldsListAction(StrEnum):
@@ -185,6 +189,15 @@ class OpenDayCallback(CallbackData, prefix="day"):
 class SkipTextCallback(CallbackData, prefix="skip"):
     """Skip a Text field for one date."""
 
+    day: str
+    field_id: UUID
+
+
+class CompleteDayCallback(CallbackData, prefix="day_done"):
+    day: str
+
+
+class ClearDayTextCallback(CallbackData, prefix="day_clear"):
     day: str
     field_id: UUID
 

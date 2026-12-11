@@ -3,13 +3,12 @@
 from datetime import date
 from uuid import UUID
 
-from mood_tracker.application.ports import Clock, IdGenerator, UnitOfWork
+from mood_tracker.application.ports import IdGenerator, UnitOfWork
 from mood_tracker.application.use_cases._loaders import (
     require_enabled_questionnaire_field,
-    require_questionnaire,
 )
 from mood_tracker.domain.entities import Day, Field
-from mood_tracker.domain.enums import DayStatus, QuestionnaireKind
+from mood_tracker.domain.enums import QuestionnaireKind
 
 
 async def load_day_for_edit(
@@ -30,20 +29,8 @@ async def load_day_for_edit(
     return field, Day(id_generator.new(), user_id, day_date), True
 
 
-async def complete_and_persist_day(
-    uow: UnitOfWork,
-    clock: Clock,
-    user_id: UUID,
-    day: Day,
-    is_new: bool,
-) -> None:
-    """Complete an eligible draft and persist it as new or existing data."""
-    questionnaire = await require_questionnaire(uow, user_id, QuestionnaireKind.DAY)
-    active_field_ids = questionnaire.enabled_field_ids()
-    if day.status is DayStatus.DRAFT and all(
-        day.has_completed_step(field_id) for field_id in active_field_ids
-    ):
-        day.complete(active_field_ids, clock.now())
+async def persist_day(uow: UnitOfWork, day: Day, is_new: bool) -> None:
+    """Persist a new or existing day without completing it."""
     if is_new:
         await uow.days.add(day)
     else:

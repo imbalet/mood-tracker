@@ -127,6 +127,20 @@ class FieldDisplayData(FlowData):
 
 
 @dataclass(frozen=True, slots=True)
+class FieldDefaultData(FlowData):
+    kind: ClassVar[str] = "field_default"
+    field_id: UUID
+    questionnaire: QuestionnaireKind
+
+    @override
+    def to_payload(self) -> dict[str, object]:
+        return {
+            "field_id": str(self.field_id),
+            "questionnaire": self.questionnaire.value,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class DiaryTextData(FlowData):
     """The pending Text answer for one owned diary day."""
 

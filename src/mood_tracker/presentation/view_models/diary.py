@@ -2,11 +2,18 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from html import escape
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from mood_tracker.application.contracts.diary import DayForm, ReferenceReview
-from mood_tracker.domain.entities import Event, Field, OrdinalConfig, ScaleConfig
+from mood_tracker.domain.entities import (
+    Event,
+    Field,
+    OrdinalConfig,
+    ScaleConfig,
+    TextConfig,
+)
 from mood_tracker.domain.enums import DayStatus, ReferenceType
 
 
@@ -32,6 +39,7 @@ class DayEntryView:
     rendered_value: str | None
     emoji: str | None
     is_skipped: bool
+    is_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +86,8 @@ class DayValuePromptView:
     field_name: str
     kind: DayPromptKind
     options: tuple[DayValueOptionView, ...]
+    can_skip: bool = False
+    can_clear: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +145,12 @@ def make_day_value_prompt_view(form: DayForm, field: Field) -> DayValuePromptVie
         field_name=field.name,
         kind=kind,
         options=options,
+        can_skip=field.default is not None
+        and (form.day is None or field.id not in form.day.response.answers),
+        can_clear=field.default is not None
+        and isinstance(config, TextConfig)
+        and form.day is not None
+        and field.id in form.day.response.answers,
     )
 
 
@@ -144,13 +160,32 @@ def make_reference_review_view(review: ReferenceReview) -> ReferenceReviewView:
 
 
 def _entry_views(form: DayForm) -> list[DayEntryView]:
-    if form.day is None:
-        return []
     entries: list[DayEntryView] = []
     for field in form.fields:
-        value = form.day.response.answers.get(field.id)
-        progress = form.day.response.progress.get(field.id)
+        value = form.day.response.answers.get(field.id) if form.day else None
+        progress = form.day.response.progress.get(field.id) if form.day else None
         if value is None and progress is None:
+            placement = form.placements.get(field.id)
+            if (
+                (form.day is None or form.day.status is DayStatus.DRAFT)
+                and field.default is not None
+                and placement is not None
+                and placement.is_enabled
+            ):
+                default = field.default.value
+                entries.append(
+                    DayEntryView(
+                        name=field.name,
+                        rendered_value=_render_value(
+                            default, field.current_version.config
+                        )
+                        if default is not None
+                        else None,
+                        emoji=field.display_config.emoji,
+                        is_skipped=default is None,
+                        is_default=True,
+                    )
+                )
             continue
         if value is None:
             entries.append(
@@ -196,9 +231,15 @@ def _action_views(form: DayForm) -> list[DayFieldActionView]:
 def _render_value(value: int | str, config: object) -> str:
     if isinstance(config, OrdinalConfig) and isinstance(value, int):
         return next(
-            (option.label for option in config.options if option.value == value),
-            str(value),
+            (
+                escape(option.label)
+                for option in config.options
+                if option.value == value
+            ),
+            escape(str(value)),
         )
     if isinstance(config, ScaleConfig):
         return f"{value}/{config.maximum}"
-    return str(value)
+    if isinstance(config, TextConfig):
+        return f"<code>{escape(str(value))}</code>"
+    return escape(str(value))

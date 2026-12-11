@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from mood_tracker.domain.entities import Field, FieldConfig, FieldDisplayConfig
+from mood_tracker.domain.entities.field import FieldDefault
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import MoveDirection, QuestionnaireKind
 
@@ -38,6 +39,13 @@ class SetFieldDisplay:
 
 
 @dataclass(frozen=True, slots=True)
+class SetFieldDefault:
+    user_id: UUID
+    field_id: UUID
+    default: FieldDefault | None
+
+
+@dataclass(frozen=True, slots=True)
 class AddFieldVersion:
     """Append a new semantic configuration to one field."""
 
@@ -69,7 +77,6 @@ class AttachFieldToQuestionnaire:
     user_id: UUID
     field_id: UUID
     kind: QuestionnaireKind
-    is_required: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,16 +96,6 @@ class SetQuestionnaireFieldEnabled:
     field_id: UUID
     kind: QuestionnaireKind
     is_enabled: bool
-
-
-@dataclass(frozen=True, slots=True)
-class SetQuestionnaireFieldRequired:
-    """Change whether a questionnaire step may be skipped."""
-
-    user_id: UUID
-    field_id: UUID
-    kind: QuestionnaireKind
-    is_required: bool
 
 
 @dataclass(frozen=True, slots=True)

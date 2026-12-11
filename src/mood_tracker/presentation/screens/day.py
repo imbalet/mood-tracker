@@ -17,6 +17,8 @@ from mood_tracker.domain.entities import (
 )
 from mood_tracker.domain.enums import DayStatus, ReferenceType
 from mood_tracker.presentation.callbacks.callbacks import (
+    ClearDayTextCallback,
+    CompleteDayCallback,
     DayValueCallback,
     EditDayValueCallback,
     EventAction,
@@ -65,6 +67,7 @@ class DayEntryView:
     rendered_value: str | None
     emoji: str | None
     is_skipped: bool
+    is_default: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +103,8 @@ class DayValuePromptView:
     field_name: str
     kind: DayPromptKind
     options: tuple[DayValueOptionView, ...]
+    can_skip: bool = False
+    can_clear: bool = False
 
 
 @dataclass
@@ -129,13 +134,34 @@ class DayCardScreen(Screen):
 
     @staticmethod
     def _entry_views(form: DayForm) -> list[DayEntryView]:
-        if form.day is None:
-            return []
         entries: list[DayEntryView] = []
         for field in form.fields:
-            value = form.day.response.answers.get(field.id)
-            progress = form.day.response.progress.get(field.id)
+            value = form.day.response.answers.get(field.id) if form.day else None
+            progress = form.day.response.progress.get(field.id) if form.day else None
             if value is None and progress is None:
+                placement = form.placements.get(field.id)
+                if (
+                    (form.day is None or form.day.status is DayStatus.DRAFT)
+                    and field.default is not None
+                    and placement is not None
+                    and placement.is_enabled
+                ):
+                    default = field.default.value
+                    entries.append(
+                        DayEntryView(
+                            name=field.name,
+                            rendered_value=(
+                                DayCardScreen._render_value(
+                                    default, field.current_version.config
+                                )
+                                if default is not None
+                                else None
+                            ),
+                            emoji=field.display_config.emoji,
+                            is_skipped=default is None,
+                            is_default=True,
+                        )
+                    )
                 continue
             if value is None:
                 entries.append(
@@ -208,7 +234,8 @@ class DayCardScreen(Screen):
                 if entry.is_skipped
                 else entry.rendered_value or ""
             )
-            lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}")
+            suffix = " (по умолчанию)" if entry.is_default else ""
+            lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
         return "\n".join(lines)
 
     @override
@@ -246,6 +273,8 @@ class DayCardScreen(Screen):
                     EventCallback(action=EventAction.OPEN, event_id=item.event_id),
                 )
             )
+        if self.form.day is None or self.form.day.status is DayStatus.DRAFT:
+            self._kbuilder.row(("Завершить день", CompleteDayCallback(day=day)))
         self._kbuilder.row(
             (
                 "＋ Добавить событие",
@@ -277,13 +306,14 @@ class DayValuePromptScreen(Screen):
                 if entry.is_skipped
                 else entry.rendered_value or ""
             )
-            lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}")
+            suffix = " (по умолчанию)" if getattr(entry, "is_default", False) else ""
+            lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
         return "\n".join(lines)
 
     @override
     def _text(self) -> ScreenContent:
         prompt = (
-            TEXTS[TextKey.ENTER_TEXT].format(name=escape(self.view.field_name))
+            f"<b>{escape(self.view.field_name)}</b>\nОтправь текст."
             if self.view.kind is DayPromptKind.TEXT
             else TEXTS[TextKey.SELECT_VALUE].format(name=escape(self.view.field_name))
         )
@@ -305,11 +335,20 @@ class DayValuePromptScreen(Screen):
                 )
                 for option in self.view.options
             )
-        else:
+        if self.view.can_skip:
             self._kbuilder.row(
                 (
                     TextKey.SKIP,
                     SkipTextCallback(
+                        day=self.view.card.day, field_id=self.view.field_id
+                    ),
+                )
+            )
+        if self.view.can_clear:
+            self._kbuilder.row(
+                (
+                    "Очистить ответ",
+                    ClearDayTextCallback(
                         day=self.view.card.day, field_id=self.view.field_id
                     ),
                 )
@@ -367,6 +406,12 @@ def make_day_value_prompt_view(form: DayForm, field: Field) -> DayValuePromptVie
         field_name=field.name,
         kind=kind,
         options=options,
+        can_skip=field.default is not None
+        and (form.day is None or field.id not in form.day.response.answers),
+        can_clear=field.default is not None
+        and isinstance(config, TextConfig)
+        and form.day is not None
+        and field.id in form.day.response.answers,
     )
 
 

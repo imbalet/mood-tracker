@@ -15,15 +15,13 @@ from mood_tracker.domain.errors import CoreFieldViolation, QuestionnaireViolatio
 
 def test_questionnaire_attaches_fields_in_order_and_rejects_duplicates() -> None:
     questionnaire = Questionnaire(uuid7(), uuid7(), QuestionnaireKind.DAY)
-    first = questionnaire.attach(uuid7(), is_required=True)
-    second = questionnaire.attach(uuid7())
+    first = questionnaire.attach(uuid7())
+    questionnaire.attach(uuid7())
 
     assert [placement.sort_order for placement in questionnaire.ordered_fields()] == [
         0,
         1,
     ]
-    assert first.is_required
-    assert not second.is_required
 
     with pytest.raises(QuestionnaireViolation):
         questionnaire.attach(first.field_id)
@@ -85,30 +83,22 @@ def test_questionnaire_rejects_invalid_placement_state() -> None:
 
 def test_questionnaire_protects_system_placements() -> None:
     questionnaire = Questionnaire(uuid7(), uuid7(), QuestionnaireKind.DAY)
-    core = questionnaire.attach(
-        uuid7(), role=QuestionnaireFieldRole.DAY_STATE, is_required=True
-    )
+    core = questionnaire.attach(uuid7(), role=QuestionnaireFieldRole.DAY_STATE)
 
     with pytest.raises(CoreFieldViolation):
         questionnaire.delete(core.field_id, datetime(2025, 1, 1, tzinfo=UTC))
     with pytest.raises(CoreFieldViolation):
         questionnaire.set_enabled(core.field_id, False)
-    with pytest.raises(CoreFieldViolation):
-        questionnaire.set_required(core.field_id, False)
 
 
-def test_questionnaire_lists_enabled_and_required_fields_in_order() -> None:
+def test_questionnaire_lists_enabled_fields_in_order() -> None:
     questionnaire = Questionnaire(uuid7(), uuid7(), QuestionnaireKind.DAY)
-    first = questionnaire.attach(uuid7(), is_required=True)
-    second = questionnaire.attach(uuid7(), is_required=False)
-    third = questionnaire.attach(uuid7(), is_required=True)
+    first = questionnaire.attach(uuid7())
+    second = questionnaire.attach(uuid7())
+    third = questionnaire.attach(uuid7())
     questionnaire.set_enabled(second.field_id, False)
 
     assert questionnaire.enabled_field_ids() == (first.field_id, third.field_id)
-    assert questionnaire.required_enabled_field_ids() == (
-        first.field_id,
-        third.field_id,
-    )
 
 
 def test_questionnaire_returns_its_single_system_field_id() -> None:

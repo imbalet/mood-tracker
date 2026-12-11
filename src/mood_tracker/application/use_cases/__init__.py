@@ -2,6 +2,8 @@
 
 from mood_tracker.application.use_cases.calendar import GetMonthCalendarUseCase
 from mood_tracker.application.use_cases.day_answers import (
+    ClearDayTextUseCase,
+    CompleteDayUseCase,
     SaveDayValueUseCase,
     SkipDayTextUseCase,
 )
@@ -25,9 +27,9 @@ from mood_tracker.application.use_cases.fields import (
     ListQuestionnaireFieldsUseCase,
     MoveQuestionnaireFieldUseCase,
     RenameFieldUseCase,
+    SetFieldDefaultUseCase,
     SetFieldDisplayUseCase,
     SetQuestionnaireFieldEnabledUseCase,
-    SetQuestionnaireFieldRequiredUseCase,
 )
 from mood_tracker.application.use_cases.process_reminder import ProcessReminderUseCase
 from mood_tracker.application.use_cases.references import (
@@ -51,6 +53,8 @@ __all__ = [
     "CreateQuickEventUseCase",
     "ChangeEventTimeUseCase",
     "CompleteEventUseCase",
+    "CompleteDayUseCase",
+    "ClearDayTextUseCase",
     "DeleteEventUseCase",
     "DeleteQuestionnaireFieldUseCase",
     "GetDayUseCase",
@@ -65,8 +69,8 @@ __all__ = [
     "SaveDayValueUseCase",
     "SaveEventValueUseCase",
     "SetFieldDisplayUseCase",
+    "SetFieldDefaultUseCase",
     "SetQuestionnaireFieldEnabledUseCase",
-    "SetQuestionnaireFieldRequiredUseCase",
     "SetTimezoneUseCase",
     "SetReminderSettingsUseCase",
     "ProcessReminderUseCase",

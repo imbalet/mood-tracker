@@ -48,10 +48,11 @@ async def render_field(
     update_main_message: UpdateMainMessage,
     placement: QuestionnaireField | None = None,
     kind: QuestionnaireKind = QuestionnaireKind.DAY,
+    notice: str | None = None,
 ) -> None:
     """Render one field's settings card."""
     await update_main_message(
-        FieldCardScreen(make_field_card_view(field, placement, kind)),
+        FieldCardScreen(make_field_card_view(field, placement, kind), notice=notice),
     )
 
 

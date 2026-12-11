@@ -96,7 +96,7 @@ class PromptTextScreen(Screen):
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
-        if not self.item.placement.is_required:
+        if self.item.field.default is not None:
             self._kbuilder.row(
                 (
                     TextKey.SKIP,
@@ -143,7 +143,7 @@ class PromptValueScreen(Screen):
                 )
             )
 
-        if not self.item.placement.is_required:
+        if self.item.field.default is not None:
             self._kbuilder.row(
                 (
                     TextKey.SKIP,

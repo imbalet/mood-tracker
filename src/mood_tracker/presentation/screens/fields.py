@@ -112,9 +112,9 @@ class FieldCardView:
     version_count: int
     position: int
     palette_colors: tuple[str, str, str] | None
-    is_required: bool = False
     can_detach: bool = False
     kind: QuestionnaireKind = QuestionnaireKind.DAY
+    default_label: str = "нет"
 
 
 def make_field_card_view(
@@ -128,7 +128,7 @@ def make_field_card_view(
         semantic_text = f"{TEXTS[TextKey.FIELD_TYPE_SCALE_SHORT]}: {config.minimum}–{config.maximum}"  # noqa: E501
     elif isinstance(config, OrdinalConfig):
         semantic_text = f"{TEXTS[TextKey.FIELD_TYPE_ORDINAL_SHORT]}: " + ", ".join(
-            option.label for option in config.options
+            f"{option.value}: {option.label}" for option in config.options
         )
     else:
         semantic_text = TEXTS[TextKey.FIELD_TYPE_TEXT]
@@ -154,11 +154,17 @@ def make_field_card_view(
         palette_colors=(palette.minimum, palette.middle, palette.maximum)
         if palette is not None
         else None,
-        is_required=placement.is_required if placement is not None else False,
         can_detach=(
             placement is not None and placement.role is QuestionnaireFieldRole.ORDINARY
         ),
         kind=kind,
+        default_label=(
+            "нет"
+            if field.default is None
+            else "пропущено"
+            if field.default.value is None
+            else str(field.default.value)
+        ),
     )
 
 
@@ -175,11 +181,7 @@ class FieldCardScreen(Screen):
             TEXTS[TextKey.FIELD_DETAILS].format(name=escape(self.view.name)),
             f"Тип: {_field_type_label(self.view.type)}",
             f"Статус: <b>{enabled_text}</b>",
-            (
-                f"В анкете: {'обязательное' if self.view.is_required else 'необязательное'}"  # noqa: E501
-                if self.view.kind.value == "event"
-                else ""
-            ),
+            f"По умолчанию: {escape(self.view.default_label)}",
             escape(self.view.semantic_text),
             f"Emoji: {escape(self.view.emoji or '—')}",
             f"Показывать в календаре: {'да' if self.view.show_in_calendar else 'нет'}",
@@ -278,18 +280,33 @@ class FieldCardScreen(Screen):
                     ),
                 )
             )
-        if self.view.kind.value == "event":
+        if not self.view.is_core:
             self._kbuilder.row(
                 (
-                    "Сделать необязательным"
-                    if self.view.is_required
-                    else "Сделать обязательным",
-                    QuestionnaireFieldCallback(
-                        action=QuestionnaireFieldAction.TOGGLE_REQUIRED,
+                    "Задать умолчание",
+                    FieldCallback(
+                        action=FieldAction.DEFAULT_VALUE,
                         field_id=self.view.id,
                         kind=self.view.kind,
                     ),
-                )
+                ),
+            ).row(
+                (
+                    "Пропущено по умолчанию",
+                    FieldCallback(
+                        action=FieldAction.DEFAULT_SKIP,
+                        field_id=self.view.id,
+                        kind=self.view.kind,
+                    ),
+                ),
+                (
+                    "Убрать умолчание",
+                    FieldCallback(
+                        action=FieldAction.DEFAULT_NONE,
+                        field_id=self.view.id,
+                        kind=self.view.kind,
+                    ),
+                ),
             )
         if self.view.can_detach:
             self._kbuilder.row(

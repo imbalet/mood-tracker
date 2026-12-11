@@ -2,6 +2,8 @@
 
 from mood_tracker.application.contracts.calendar import GetMonthCalendar, MonthCalendar
 from mood_tracker.application.contracts.diary import (
+    ClearDayText,
+    CompleteDay,
     ConfirmReference,
     DayForm,
     GetDay,
@@ -29,9 +31,9 @@ from mood_tracker.application.contracts.questionnaires import (
     MoveQuestionnaireField,
     QuestionnaireFieldItem,
     RenameField,
+    SetFieldDefault,
     SetFieldDisplay,
     SetQuestionnaireFieldEnabled,
-    SetQuestionnaireFieldRequired,
 )
 from mood_tracker.application.contracts.references import (
     GetReferenceHistory,
@@ -48,6 +50,8 @@ __all__ = [
     "AttachFieldToQuestionnaire",
     "ChangeEventTime",
     "CompleteEvent",
+    "CompleteDay",
+    "ClearDayText",
     "ConfirmReference",
     "CreateEvent",
     "CreateField",
@@ -72,8 +76,8 @@ __all__ = [
     "SaveDayValue",
     "SaveEventValue",
     "SetFieldDisplay",
+    "SetFieldDefault",
     "SetQuestionnaireFieldEnabled",
-    "SetQuestionnaireFieldRequired",
     "SetTimezone",
     "SkipDayText",
     "SkipEventField",

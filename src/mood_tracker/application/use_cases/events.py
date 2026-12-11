@@ -17,6 +17,7 @@ from mood_tracker.application.contracts.events import (
 from mood_tracker.application.ports import Clock, IdGenerator, UnitOfWork
 from mood_tracker.application.use_cases._loaders import (
     find_system_questionnaire_field,
+    list_questionnaire_fields,
     require_enabled_questionnaire_field,
     require_owned_event,
     require_questionnaire,
@@ -27,7 +28,11 @@ from mood_tracker.application.use_cases._transactions import (
     execute_write,
 )
 from mood_tracker.domain.entities import Event
-from mood_tracker.domain.enums import QuestionnaireFieldRole, QuestionnaireKind
+from mood_tracker.domain.enums import (
+    EventStatus,
+    QuestionnaireFieldRole,
+    QuestionnaireKind,
+)
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
 
 
@@ -163,13 +168,13 @@ class SkipEventFieldUseCase:
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )
-            _, field, placement = await require_enabled_questionnaire_field(
+            _, field, _ = await require_enabled_questionnaire_field(
                 self._uow,
                 command.user_id,
                 QuestionnaireKind.EVENT,
                 command.field_id,
             )
-            if placement.is_required:
+            if field.default is None or field.id in event.response.answers:
                 raise InvalidFieldValue("Required event field cannot be skipped")
             event.skip_field(field.current_version)
             await self._uow.events.save(event)
@@ -189,14 +194,31 @@ class CompleteEventUseCase:
             event = await require_owned_event(
                 self._uow, command.user_id, command.event_id
             )
+            if event.status is EventStatus.COMPLETE:
+                return event
             questionnaire = await require_questionnaire(
                 self._uow, command.user_id, QuestionnaireKind.EVENT
             )
+            items = await list_questionnaire_fields(
+                self._uow, command.user_id, questionnaire
+            )
+            enabled = [item for item in items if item.placement.is_enabled]
             if any(
-                not event.has_completed_step(field_id)
-                for field_id in questionnaire.required_enabled_field_ids()
+                item.field.default is None
+                and item.field.id not in event.response.answers
+                for item in enabled
             ):
                 raise IncompleteDay("Required event fields are unfinished")
+            for item in enabled:
+                field = item.field
+                if event.has_completed_step(field.id):
+                    continue
+                if field.default is None:
+                    raise IncompleteDay("Required field is unfinished")
+                if field.default.value is None:
+                    event.response.skip(field.current_version)
+                else:
+                    event.save_value(field.current_version, field.default.value)
             if not event.response.answers:
                 event.delete(self._clock.now())
                 await self._uow.events.save(event)

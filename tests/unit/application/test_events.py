@@ -25,7 +25,7 @@ from mood_tracker.application.use_cases.events import (
     GetEventUseCase,
     SaveEventValueUseCase,
 )
-from mood_tracker.domain.entities import Event, Questionnaire
+from mood_tracker.domain.entities import Event, FieldDefault, Questionnaire
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import InvalidFieldValue, InvalidTimestamp
@@ -143,6 +143,27 @@ async def test_regular_event_saves_value_completes_and_changes_time(
     assert saved.response.answers[field.id].value == "Важная мысль"
     assert completed.completed_at == clock.now()
     assert changed.occurred_at == datetime(2025, 1, 2, 10, 0, tzinfo=UTC)
+
+
+async def test_event_completion_applies_default_and_preserves_explicit_skip(
+    uow, clock, user_factory, field_factory
+) -> None:
+    user = user_factory.build()
+    description = field_factory.text(user_id=user.id, name="Описание")
+    scale = field_factory.scale(user_id=user.id, name="Сон")
+    scale.set_default(FieldDefault(8))
+    skipped = field_factory.ordinal(user_id=user.id)
+    skipped.set_default(FieldDefault(1))
+    event = Event(uuid7(), user.id, clock.now(), user.timezone)
+    event.save_value(description.current_version, "запись")
+    event.skip_field(skipped.current_version)
+    uow.users.get = AsyncMock(return_value=user)
+    uow.events.get = AsyncMock(return_value=event)
+    uow.fields.list_for_user = AsyncMock(return_value=[description, scale, skipped])
+    await CompleteEventUseCase(uow, clock).execute(CompleteEvent(user.id, event.id))
+    assert event.response.answers[scale.id].value == 8
+    assert event.response.progress[skipped.id].skipped
+    assert skipped.id not in event.response.answers
 
 
 async def test_create_event_normalizes_aware_time_to_utc(

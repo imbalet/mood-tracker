@@ -428,6 +428,7 @@ async def _finish_version_config(
     if profile is None:
         await invalidate_form(state, presentation_data, event, update_main_message)
         return
+    previous = await get_owned_field(profile, field_id, services)
     try:
         field = await services.add_field_version().execute(
             AddFieldVersion(profile.id, field_id, config)
@@ -437,7 +438,16 @@ async def _finish_version_config(
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
-    await render_field(event, presentation_data, field, update_main_message)
+    notice = (
+        "Прежнее значение по умолчанию больше не подходит и было удалено."
+        if previous is not None
+        and previous.default is not None
+        and field.default is None
+        else None
+    )
+    await render_field(
+        event, presentation_data, field, update_main_message, notice=notice
+    )
 
 
 async def _create_field(

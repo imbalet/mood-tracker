@@ -5,11 +5,16 @@ from uuid import uuid7
 
 import pytest
 
-from mood_tracker.application.contracts.diary import SaveDayValue, SkipDayText
+from mood_tracker.application.contracts.diary import (
+    CompleteDay,
+    SaveDayValue,
+    SkipDayText,
+)
 from mood_tracker.application.contracts.events import CreateEvent, SaveEventValue
 from mood_tracker.application.contracts.questionnaires import AttachFieldToQuestionnaire
 from mood_tracker.application.contracts.users import RegisterUser
 from mood_tracker.application.use_cases.day_answers import (
+    CompleteDayUseCase,
     SaveDayValueUseCase,
     SkipDayTextUseCase,
 )
@@ -71,6 +76,9 @@ async def test_concurrent_day_and_event_answers_survive() -> None:
 
         await SkipDayTextUseCase(SqlAlchemyUnitOfWork(factory), Clock(), Ids()).execute(
             SkipDayText(user.id, target, comment.id)
+        )
+        await CompleteDayUseCase(SqlAlchemyUnitOfWork(factory), Clock()).execute(
+            CompleteDay(user.id, target)
         )
         await asyncio.gather(
             *(

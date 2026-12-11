@@ -9,14 +9,23 @@ from aiogram.types import Message
 from mood_tracker.application.contracts.questionnaires import (
     DeleteQuestionnaireField,
     ListQuestionnaireFields,
+    SetFieldDefault,
     SetFieldDisplay,
     SetQuestionnaireFieldEnabled,
-    SetQuestionnaireFieldRequired,
 )
 from mood_tracker.application.errors import FieldNotFound
-from mood_tracker.domain.entities import FieldDisplayConfig, StatePalette
+from mood_tracker.domain.entities import (
+    Field,
+    FieldDefault,
+    FieldDisplayConfig,
+    StatePalette,
+    TextConfig,
+    UserProfile,
+)
+from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import (
     CoreFieldViolation,
+    InvalidFieldValue,
     InvalidFieldVersion,
     QuestionnaireViolation,
 )
@@ -45,6 +54,7 @@ from mood_tracker.presentation.screens.fields import (
 )
 from mood_tracker.presentation.services import ApplicationServices
 from mood_tracker.presentation.state import (
+    FieldDefaultData,
     FieldDisplayChange,
     FieldDisplayData,
     InvalidPresentationData,
@@ -54,6 +64,135 @@ from mood_tracker.presentation.utils.callback_query import CallbackQueryWithMess
 from mood_tracker.presentation.utils.update_message import UpdateMainMessage
 
 router = Router(name="fields_display")
+
+
+@router.callback_query(
+    FieldCallback.filter(
+        F.action.in_(
+            {
+                FieldAction.DEFAULT_VALUE,
+                FieldAction.DEFAULT_SKIP,
+                FieldAction.DEFAULT_NONE,
+            }
+        )
+    )
+)
+async def change_default(
+    query: CallbackQueryWithMessage,
+    callback_data: FieldCallback,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    profile = await get_user_profile(telegram_id, services)
+    if profile is None:
+        await query.answer(TEXTS[TextKey.START_FIRST], show_alert=True)
+        return
+    field = await get_owned_field(profile, callback_data.field_id, services)
+    if field is None:
+        await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
+        return
+    if callback_data.action is FieldAction.DEFAULT_VALUE:
+        await state.set_state(FieldDisplayChange.waiting_default)
+        await presentation_data.write(FieldDefaultData(field.id, callback_data.kind))
+        prompt = (
+            "Отправь текст для значения по умолчанию."
+            if isinstance(field.current_version.config, TextConfig)
+            else "Отправь число по умолчанию (для вариантов — номер значения)."
+        )
+        await update_main_message(prompt)
+        return
+    default = (
+        FieldDefault(None) if callback_data.action is FieldAction.DEFAULT_SKIP else None
+    )
+    try:
+        field = await services.set_field_default().execute(
+            SetFieldDefault(profile.id, field.id, default)
+        )
+    except CoreFieldViolation, InvalidFieldValue, FieldNotFound:
+        await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
+        return
+    await _render_default_field(
+        query,
+        presentation_data,
+        profile,
+        field,
+        callback_data.kind,
+        services,
+        update_main_message,
+    )
+
+
+@router.message(FieldDisplayChange.waiting_default, F.text)
+async def save_default(
+    message: Message,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    try:
+        data = await presentation_data.require(FieldDefaultData)
+    except InvalidPresentationData:
+        await invalidate_form(state, presentation_data, message, update_main_message)
+        return
+    profile = await get_user_profile(telegram_id, services)
+    field = (
+        await get_owned_field(profile, data.field_id, services)
+        if profile is not None
+        else None
+    )
+    if profile is None or field is None:
+        await invalidate_form(state, presentation_data, message, update_main_message)
+        return
+    try:
+        raw_value = message.text or ""
+        value: int | str = raw_value
+        if not isinstance(field.current_version.config, TextConfig):
+            value = int(raw_value.strip())
+        field = await services.set_field_default().execute(
+            SetFieldDefault(profile.id, field.id, FieldDefault(value))
+        )
+    except ValueError, InvalidFieldValue, CoreFieldViolation:
+        await update_main_message("Значение не подходит для поля. Попробуй ещё раз.")
+        return
+    await state.set_state(None)
+    await presentation_data.clear_flow()
+    await _render_default_field(
+        message,
+        presentation_data,
+        profile,
+        field,
+        data.questionnaire,
+        services,
+        update_main_message,
+    )
+
+
+async def _render_default_field(
+    event: Message | CallbackQueryWithMessage,
+    presentation_data: PresentationData,
+    profile: UserProfile,
+    field: Field,
+    kind: QuestionnaireKind,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    items = await services.list_questionnaire_fields().execute(
+        ListQuestionnaireFields(profile.id, kind)
+    )
+    item = next((item for item in items if item.field.id == field.id), None)
+    await render_field(
+        event,
+        presentation_data,
+        field,
+        update_main_message,
+        item.placement if item else None,
+        kind,
+    )
 
 
 @router.callback_query(FieldCallback.filter(F.action == FieldAction.EMOJI))
@@ -252,33 +391,16 @@ async def change_questionnaire_placement(
         return
     try:
         if callback_data.action is QuestionnaireFieldAction.TOGGLE_REQUIRED:
-            # Read the current placement from the explicit questionnaire.
-            items = await services.list_questionnaire_fields().execute(
-                ListQuestionnaireFields(profile.id, callback_data.kind)
+            await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
+            return
+        field = await services.set_questionnaire_field_enabled().execute(
+            SetQuestionnaireFieldEnabled(
+                profile.id,
+                callback_data.field_id,
+                callback_data.kind,
+                callback_data.action is QuestionnaireFieldAction.ENABLE,
             )
-            item = next(
-                (item for item in items if item.field.id == callback_data.field_id),
-                None,
-            )
-            if item is None:
-                raise FieldNotFound
-            field = await services.set_questionnaire_field_required().execute(
-                SetQuestionnaireFieldRequired(
-                    profile.id,
-                    callback_data.field_id,
-                    callback_data.kind,
-                    not item.placement.is_required,
-                )
-            )
-        else:
-            field = await services.set_questionnaire_field_enabled().execute(
-                SetQuestionnaireFieldEnabled(
-                    profile.id,
-                    callback_data.field_id,
-                    callback_data.kind,
-                    callback_data.action is QuestionnaireFieldAction.ENABLE,
-                )
-            )
+        )
     except (
         FieldNotFound,
         CoreFieldViolation,

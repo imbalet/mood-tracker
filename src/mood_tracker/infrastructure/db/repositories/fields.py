@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mood_tracker.application.ports import FieldRepository
-from mood_tracker.domain.entities import Field
+from mood_tracker.domain.entities import Field, FieldDefault
 from mood_tracker.infrastructure.db.models import (
     FieldOrm,
     FieldVersionOrm,
@@ -59,6 +59,11 @@ class SqlAlchemyFieldRepository(FieldRepository):
                 name=field.name,
                 current_version_id=field.current_version_id,
                 display_config=display_to_json(field.display_config),
+                default_config=(
+                    {"value": field.default.value}
+                    if field.default is not None
+                    else None
+                ),
             )
         )
         for version in field.versions:
@@ -77,6 +82,9 @@ class SqlAlchemyFieldRepository(FieldRepository):
             field.name,
             field.current_version_id,
             display_to_json(field.display_config),
+        )
+        row.default_config = (
+            {"value": field.default.value} if field.default is not None else None
         )
         known_version_ids = set(
             (
@@ -110,4 +118,7 @@ class SqlAlchemyFieldRepository(FieldRepository):
             display_from_json(row.display_config),
             current_version,
             versions,
+            FieldDefault(row.default_config["value"])
+            if row.default_config is not None
+            else None,
         )

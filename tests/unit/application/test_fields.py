@@ -11,7 +11,6 @@ from mood_tracker.application.contracts.questionnaires import (
     DeleteQuestionnaireField,
     MoveQuestionnaireField,
     SetQuestionnaireFieldEnabled,
-    SetQuestionnaireFieldRequired,
 )
 from mood_tracker.application.use_cases import (
     AddFieldVersionUseCase,
@@ -20,7 +19,6 @@ from mood_tracker.application.use_cases import (
     DeleteQuestionnaireFieldUseCase,
     MoveQuestionnaireFieldUseCase,
     SetQuestionnaireFieldEnabledUseCase,
-    SetQuestionnaireFieldRequiredUseCase,
 )
 from mood_tracker.domain.entities import (
     FieldDisplayConfig,
@@ -175,29 +173,6 @@ async def test_set_questionnaire_field_enabled_uses_execute(
 
     assert result is field
     assert not questionnaire.fields[field.id].is_enabled
-    uow.questionnaires.save.assert_awaited_once_with(questionnaire)
-
-
-async def test_set_questionnaire_field_required_uses_execute(
-    uow, user_factory, field_factory
-) -> None:
-    user = user_factory.build()
-    field = field_factory.text(user_id=user.id)
-    questionnaire = Questionnaire(
-        uuid7(),
-        user.id,
-        QuestionnaireKind.DAY,
-        {field.id: QuestionnaireField(field.id, 0)},
-    )
-    uow.fields.get = AsyncMock(return_value=field)
-    uow.questionnaires.get = AsyncMock(return_value=questionnaire)
-
-    result = await SetQuestionnaireFieldRequiredUseCase(uow).execute(
-        SetQuestionnaireFieldRequired(user.id, field.id, QuestionnaireKind.DAY, False)
-    )
-
-    assert result is field
-    assert not questionnaire.fields[field.id].is_required
     uow.questionnaires.save.assert_awaited_once_with(questionnaire)
 
 

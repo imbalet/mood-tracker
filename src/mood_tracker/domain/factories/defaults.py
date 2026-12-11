@@ -9,6 +9,7 @@ from uuid import UUID
 from mood_tracker.domain.entities import (
     Field,
     FieldConfig,
+    FieldDefault,
     FieldDisplayConfig,
     FieldVersion,
     OrdinalConfig,
@@ -124,6 +125,7 @@ def _create_default_fields(
             "Комментарий",
             FieldDisplayConfig(),
             comment,
+            default=FieldDefault(None),
         ),
         Field(
             ids.event_description_field,
@@ -131,6 +133,7 @@ def _create_default_fields(
             "Описание",
             FieldDisplayConfig(),
             description,
+            default=FieldDefault(None),
         ),
     )
 
@@ -149,9 +152,7 @@ def _create_default_questionnaires(
                     ids.state_field, 0, role=QuestionnaireFieldRole.DAY_STATE
                 ),
                 ids.thoughts_field: QuestionnaireField(ids.thoughts_field, 1),
-                ids.comment_field: QuestionnaireField(
-                    ids.comment_field, 2, is_required=False
-                ),
+                ids.comment_field: QuestionnaireField(ids.comment_field, 2),
             },
         ),
         Questionnaire(
@@ -162,7 +163,6 @@ def _create_default_questionnaires(
                 ids.event_description_field: QuestionnaireField(
                     ids.event_description_field,
                     0,
-                    is_required=False,
                     role=QuestionnaireFieldRole.EVENT_DESCRIPTION,
                 )
             },

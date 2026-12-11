@@ -10,6 +10,8 @@ from mood_tracker.application.use_cases import (
     AddFieldVersionUseCase,
     AttachFieldToQuestionnaireUseCase,
     ChangeEventTimeUseCase,
+    ClearDayTextUseCase,
+    CompleteDayUseCase,
     CompleteEventUseCase,
     ConfirmReferenceUseCase,
     CreateEventUseCase,
@@ -29,9 +31,9 @@ from mood_tracker.application.use_cases import (
     RenameFieldUseCase,
     SaveDayValueUseCase,
     SaveEventValueUseCase,
+    SetFieldDefaultUseCase,
     SetFieldDisplayUseCase,
     SetQuestionnaireFieldEnabledUseCase,
-    SetQuestionnaireFieldRequiredUseCase,
     SetReminderSettingsUseCase,
     SkipDayTextUseCase,
     SkipEventFieldUseCase,
@@ -104,6 +106,15 @@ class ApplicationServices:
     def save_day_value(self) -> SaveDayValueUseCase:
         return SaveDayValueUseCase(self._uow(), SystemClock(), Uuid7IdGenerator())
 
+    def complete_day(self) -> CompleteDayUseCase:
+        return CompleteDayUseCase(self._uow(), SystemClock())
+
+    def clear_day_text(self) -> ClearDayTextUseCase:
+        return ClearDayTextUseCase(self._uow(), SystemClock(), Uuid7IdGenerator())
+
+    def set_field_default(self) -> SetFieldDefaultUseCase:
+        return SetFieldDefaultUseCase(self._uow())
+
     def skip_day_text(self) -> SkipDayTextUseCase:
         return SkipDayTextUseCase(self._uow(), SystemClock(), Uuid7IdGenerator())
 
@@ -121,9 +132,6 @@ class ApplicationServices:
 
     def set_questionnaire_field_enabled(self) -> SetQuestionnaireFieldEnabledUseCase:
         return SetQuestionnaireFieldEnabledUseCase(self._uow())
-
-    def set_questionnaire_field_required(self) -> SetQuestionnaireFieldRequiredUseCase:
-        return SetQuestionnaireFieldRequiredUseCase(self._uow())
 
     def move_questionnaire_field(self) -> MoveQuestionnaireFieldUseCase:
         return MoveQuestionnaireFieldUseCase(self._uow())

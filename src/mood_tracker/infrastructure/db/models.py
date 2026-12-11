@@ -105,6 +105,7 @@ class FieldOrm(Timestamped, Base):
     display_config: Mapped[dict[str, Any]] = mapped_column(
         postgresql.JSONB, nullable=False
     )
+    default_config: Mapped[dict[str, Any] | None] = mapped_column(postgresql.JSONB)
 
 
 class FieldVersionOrm(Base):

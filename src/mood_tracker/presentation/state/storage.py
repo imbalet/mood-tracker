@@ -14,6 +14,7 @@ from mood_tracker.presentation.state.data import (
     CreateOrdinalData,
     DiaryTextData,
     EventInputData,
+    FieldDefaultData,
     FieldDisplayData,
     FieldVersionData,
     FlowData,
@@ -113,6 +114,11 @@ def _decode(data_type: type[FlowData], payload: Mapping[str, object]) -> FlowDat
             )
         if data_type is FieldDisplayData:
             return FieldDisplayData(UUID(_string(payload, "field_id")))
+        if data_type is FieldDefaultData:
+            return FieldDefaultData(
+                UUID(_string(payload, "field_id")),
+                QuestionnaireKind(_string(payload, "questionnaire")),
+            )
         if data_type is DiaryTextData:
             return DiaryTextData(
                 date.fromisoformat(_string(payload, "day_date")),

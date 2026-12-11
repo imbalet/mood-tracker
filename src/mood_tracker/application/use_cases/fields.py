@@ -9,9 +9,9 @@ from mood_tracker.application.contracts.questionnaires import (
     MoveQuestionnaireField,
     QuestionnaireFieldItem,
     RenameField,
+    SetFieldDefault,
     SetFieldDisplay,
     SetQuestionnaireFieldEnabled,
-    SetQuestionnaireFieldRequired,
 )
 from mood_tracker.application.ports import Clock, IdGenerator, UnitOfWork
 from mood_tracker.application.use_cases._loaders import (
@@ -25,6 +25,8 @@ from mood_tracker.application.use_cases._transactions import (
     execute_write,
 )
 from mood_tracker.domain.entities import Field, FieldVersion
+from mood_tracker.domain.enums import QuestionnaireFieldRole, QuestionnaireKind
+from mood_tracker.domain.errors import CoreFieldViolation
 
 
 class CreateFieldUseCase:
@@ -60,7 +62,7 @@ class CreateFieldUseCase:
             questionnaire = await require_questionnaire(
                 self._uow, command.user_id, command.kind
             )
-            questionnaire.attach(field.id, is_required=True)
+            questionnaire.attach(field.id)
             await self._uow.questionnaires.save(questionnaire)
             return field
 
@@ -121,6 +123,7 @@ class AddFieldVersionUseCase:
         """Make a new semantic field version current."""
 
         async def operation() -> Field:
+            await self._uow.users.lock(command.user_id)
             field = await require_owned_field(
                 self._uow, command.user_id, command.field_id
             )
@@ -137,6 +140,33 @@ class AddFieldVersionUseCase:
         return await execute_write(self._uow, operation)
 
 
+class SetFieldDefaultUseCase:
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    async def execute(self, command: SetFieldDefault) -> Field:
+        async def operation() -> Field:
+            await self._uow.users.lock(command.user_id)
+            field = await require_owned_field(
+                self._uow, command.user_id, command.field_id
+            )
+            questionnaire = await require_questionnaire(
+                self._uow, command.user_id, QuestionnaireKind.DAY
+            )
+            placement = questionnaire.fields.get(field.id)
+            if (
+                placement is not None
+                and placement.role is QuestionnaireFieldRole.DAY_STATE
+                and command.default is not None
+            ):
+                raise CoreFieldViolation("State field cannot have a default")
+            field.set_default(command.default)
+            await self._uow.fields.save(field)
+            return field
+
+        return await execute_transaction(self._uow, operation)
+
+
 class AttachFieldToQuestionnaireUseCase:
     """Attach an owned field to one explicitly selected questionnaire."""
 
@@ -151,7 +181,7 @@ class AttachFieldToQuestionnaireUseCase:
             questionnaire = await require_questionnaire(
                 self._uow, command.user_id, command.kind
             )
-            questionnaire.attach(command.field_id, is_required=command.is_required)
+            questionnaire.attach(command.field_id)
             await self._uow.questionnaires.save(questionnaire)
             return field
 
@@ -195,27 +225,6 @@ class SetQuestionnaireFieldEnabledUseCase:
                 self._uow, command.user_id, command.kind
             )
             questionnaire.set_enabled(field.id, command.is_enabled)
-            await self._uow.questionnaires.save(questionnaire)
-            return field
-
-        return await execute_transaction(self._uow, operation)
-
-
-class SetQuestionnaireFieldRequiredUseCase:
-    """Change whether one owned placement is required."""
-
-    def __init__(self, uow: UnitOfWork) -> None:
-        self._uow = uow
-
-    async def execute(self, command: SetQuestionnaireFieldRequired) -> Field:
-        async def operation() -> Field:
-            field = await require_owned_field(
-                self._uow, command.user_id, command.field_id
-            )
-            questionnaire = await require_questionnaire(
-                self._uow, command.user_id, command.kind
-            )
-            questionnaire.set_required(field.id, command.is_required)
             await self._uow.questionnaires.save(questionnaire)
             return field
 

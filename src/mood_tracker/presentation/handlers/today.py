@@ -9,6 +9,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
 from mood_tracker.application.contracts.diary import (
+    ClearDayText,
+    CompleteDay,
     ConfirmReference,
     DayForm,
     GetDay,
@@ -18,8 +20,10 @@ from mood_tracker.application.contracts.diary import (
 from mood_tracker.application.contracts.events import GetEventsForDate
 from mood_tracker.application.errors import DayNotFound, FieldNotFound
 from mood_tracker.domain.entities import Field, UserProfile
-from mood_tracker.domain.errors import InvalidFieldValue
+from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
 from mood_tracker.presentation.callbacks.callbacks import (
+    ClearDayTextCallback,
+    CompleteDayCallback,
     DayValueCallback,
     EditDayValueCallback,
     MenuCallback,
@@ -145,9 +149,63 @@ async def skip_text(
 ) -> None:
     """Persist an explicit Text skip."""
     profile, day_date = await _get_day_context(callback_data.day, telegram_id, services)
-    await services.skip_day_text().execute(
-        SkipDayText(profile.id, day_date, callback_data.field_id)
+    try:
+        await services.skip_day_text().execute(
+            SkipDayText(profile.id, day_date, callback_data.field_id)
+        )
+    except FieldNotFound, InvalidFieldValue:
+        await query.answer(TEXTS[TextKey.FIELD_VALUE_UNAVAILABLE], show_alert=True)
+        return
+    await state.set_state(None)
+    await presentation_data.clear_flow()
+    await render_day(
+        query, presentation_data, profile, day_date, services, update_main_message
     )
+
+
+@router.callback_query(CompleteDayCallback.filter())
+async def complete_day(
+    query: CallbackQueryWithMessage,
+    callback_data: CompleteDayCallback,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    profile, day_date = await _get_day_context(callback_data.day, telegram_id, services)
+    try:
+        await services.complete_day().execute(CompleteDay(profile.id, day_date))
+    except IncompleteDay:
+        await query.answer(
+            "Заполни все поля без значения по умолчанию.", show_alert=True
+        )
+        return
+    await state.set_state(None)
+    await presentation_data.clear_flow()
+    await render_day(
+        query, presentation_data, profile, day_date, services, update_main_message
+    )
+
+
+@router.callback_query(ClearDayTextCallback.filter())
+async def clear_day_text(
+    query: CallbackQueryWithMessage,
+    callback_data: ClearDayTextCallback,
+    state: FSMContext,
+    presentation_data: PresentationData,
+    telegram_id: int,
+    services: ApplicationServices,
+    update_main_message: UpdateMainMessage,
+) -> None:
+    profile, day_date = await _get_day_context(callback_data.day, telegram_id, services)
+    try:
+        await services.clear_day_text().execute(
+            ClearDayText(profile.id, day_date, callback_data.field_id)
+        )
+    except FieldNotFound, InvalidFieldValue:
+        await query.answer(TEXTS[TextKey.FIELD_VALUE_UNAVAILABLE], show_alert=True)
+        return
     await state.set_state(None)
     await presentation_data.clear_flow()
     await render_day(

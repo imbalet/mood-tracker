@@ -10,7 +10,7 @@ from mood_tracker.application.use_cases import (
     SaveDayValueUseCase,
     SkipDayTextUseCase,
 )
-from mood_tracker.domain.entities import Questionnaire
+from mood_tracker.domain.entities import FieldDefault, Questionnaire
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import DayStatus, QuestionnaireKind
 
@@ -52,16 +52,17 @@ async def test_save_first_core_value_creates_day_and_reference_baselines(
     references = uow.reference_days.save.await_args.args[0]
     assert review is None
     assert day.response.answers[state.id].value == 5
-    assert day.status is DayStatus.COMPLETE
+    assert day.status is DayStatus.DRAFT
     assert references.best_day_id == day.id
     assert references.worst_day_id == day.id
 
 
-async def test_skip_text_creates_and_completes_day(
+async def test_skip_text_creates_draft_day(
     uow, clock, id_generator, user_factory, field_factory
 ) -> None:
     user = user_factory.build()
     text = field_factory.text(user_id=user.id)
+    text.set_default(FieldDefault(None))
     uow.users.get = AsyncMock(return_value=user)
     uow.fields.get = AsyncMock(return_value=text)
     uow.fields.list_for_user = AsyncMock(return_value=[text])
@@ -72,7 +73,7 @@ async def test_skip_text_creates_and_completes_day(
     )
 
     day = uow.days.add.await_args.args[0]
-    assert day.status is DayStatus.COMPLETE
+    assert day.status is DayStatus.DRAFT
     assert day.response.progress[text.id].skipped
 
 

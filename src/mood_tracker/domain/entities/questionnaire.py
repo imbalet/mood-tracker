@@ -25,7 +25,6 @@ class QuestionnaireField:
     field_id: UUID
     sort_order: int
     is_enabled: bool = True
-    is_required: bool = True
     role: QuestionnaireFieldRole = QuestionnaireFieldRole.ORDINARY
     deleted_at: datetime | None = None
 
@@ -39,9 +38,9 @@ class QuestionnaireField:
             raise InvalidFieldVersion(msg)
         # TODO: maybe refactor
         if self.role is QuestionnaireFieldRole.DAY_STATE and (
-            not self.is_enabled or not self.is_required or self.deleted_at is not None
+            not self.is_enabled or self.deleted_at is not None
         ):
-            msg = "Day state field must remain enabled and required"
+            msg = "Day state field must remain enabled"
             raise CoreFieldViolation(msg)
         if self.role is QuestionnaireFieldRole.EVENT_DESCRIPTION and (
             not self.is_enabled or self.deleted_at is not None
@@ -78,13 +77,6 @@ class QuestionnaireField:
         self.deleted_at = None
         self.is_enabled = True
 
-    def set_required(self, is_required: bool) -> None:
-        """Change whether a questionnaire step must be completed."""
-        if self.role is QuestionnaireFieldRole.DAY_STATE and not is_required:
-            msg = "Day state field must remain required"
-            raise CoreFieldViolation(msg)
-        self.is_required = is_required
-
 
 @dataclass(slots=True)
 class Questionnaire:
@@ -117,18 +109,6 @@ class Questionnaire:
             if placement.is_enabled and placement.deleted_at is None
         )
 
-    def required_enabled_field_ids(self) -> tuple[UUID, ...]:
-        """Return enabled required field IDs in questionnaire order."""
-        return tuple(
-            placement.field_id
-            for placement in self.ordered_fields()
-            if (
-                placement.is_enabled
-                and placement.deleted_at is None
-                and placement.is_required
-            )
-        )
-
     def system_field_id(self, role: QuestionnaireFieldRole) -> UUID:
         """Return the single field ID assigned to a non-ordinary system role."""
         if role is QuestionnaireFieldRole.ORDINARY:
@@ -148,7 +128,6 @@ class Questionnaire:
         self,
         field_id: UUID,
         *,
-        is_required: bool = False,
         role: QuestionnaireFieldRole = QuestionnaireFieldRole.ORDINARY,
     ) -> QuestionnaireField:
         """Append a new field placement to this questionnaire."""
@@ -163,7 +142,6 @@ class Questionnaire:
         placement = QuestionnaireField(
             field_id=field_id,
             sort_order=len(self.fields),
-            is_required=is_required,
             role=role,
         )
         self.fields[field_id] = placement
@@ -178,10 +156,6 @@ class Questionnaire:
     def set_enabled(self, field_id: UUID, is_enabled: bool) -> None:
         """Change one placement's visibility in this questionnaire."""
         self._placement(field_id).set_enabled(is_enabled)
-
-    def set_required(self, field_id: UUID, is_required: bool) -> None:
-        """Change one placement's completion requirement."""
-        self._placement(field_id).set_required(is_required)
 
     def move(self, field_id: UUID, direction: MoveDirection) -> None:
         """Move a placement by one position without creating order gaps."""

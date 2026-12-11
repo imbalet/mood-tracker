@@ -44,9 +44,9 @@ class FieldCardView:
     version_count: int
     position: int
     palette_colors: tuple[str, str, str] | None
-    is_required: bool = False
     can_detach: bool = False
     kind: QuestionnaireKind = QuestionnaireKind.DAY
+    default_label: str = "нет"
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,11 +125,17 @@ def make_field_card_view(
         palette_colors=(palette.minimum, palette.middle, palette.maximum)
         if palette is not None
         else None,
-        is_required=placement.is_required if placement is not None else False,
         can_detach=(
             placement is not None and placement.role is QuestionnaireFieldRole.ORDINARY
         ),
         kind=kind,
+        default_label=(
+            "нет"
+            if field.default is None
+            else "пропущено"
+            if field.default.value is None
+            else str(field.default.value)
+        ),
     )
 
 

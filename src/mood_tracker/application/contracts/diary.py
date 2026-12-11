@@ -38,6 +38,19 @@ class SkipDayText:
 
 
 @dataclass(frozen=True, slots=True)
+class CompleteDay:
+    user_id: UUID
+    day_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class ClearDayText:
+    user_id: UUID
+    day_date: date
+    field_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class ConfirmReference:
     """Confirm or reject a best/worst comparison requested by the application."""
 
