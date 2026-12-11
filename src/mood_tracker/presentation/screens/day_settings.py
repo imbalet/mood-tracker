@@ -48,8 +48,12 @@ class DaySettingsScreen(Screen):
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
         self._kbuilder.row(
-            (TextKey.DAY_MODE_CARD_LABEL, DayModeCallback(sequential=False)),
-            (TextKey.DAY_MODE_SEQUENTIAL_LABEL, DayModeCallback(sequential=True)),
+            (
+                TextKey.DAY_MODE_CARD_LABEL
+                if self.profile.sequential_day
+                else TextKey.DAY_MODE_SEQUENTIAL_LABEL,
+                DayModeCallback(sequential=not self.profile.sequential_day),
+            ),
         )
         questions = [
             item

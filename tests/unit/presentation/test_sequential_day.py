@@ -1,10 +1,13 @@
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from mood_tracker.application.contracts.diary import DayForm
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities import FieldDefault
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
+from mood_tracker.presentation.callbacks.callbacks import DayModeCallback
 from mood_tracker.presentation.handlers.today import _continue_sequential
 from mood_tracker.presentation.screens.day import DayCardScreen, DayValuePromptScreen
 from mood_tracker.presentation.screens.day_settings import DaySettingsScreen
@@ -115,3 +118,21 @@ def test_question_order_selects_field_then_shows_available_moves(
     assert len(move_callbacks) == 3
     assert any(callback.endswith(":1") for callback in move_callbacks)
     assert not any(callback.endswith(":-1") for callback in move_callbacks)
+
+
+@pytest.mark.parametrize("sequential", [False, True])
+def test_day_mode_button_switches_to_the_other_mode(user_factory, sequential) -> None:
+    user = user_factory.build()
+    user.sequential_day = sequential
+    screen = DaySettingsScreen(user, ()).render()
+    assert screen.reply_markup is not None
+    buttons = [
+        button
+        for row in screen.reply_markup.inline_keyboard
+        for button in row
+        if button.callback_data and button.callback_data.startswith("day_mode:")
+    ]
+    assert len(buttons) == 1
+    callback = DayModeCallback.unpack(buttons[0].callback_data or "")
+    assert callback.sequential is not sequential
+    assert ("карточку" if sequential else "последовательный") in buttons[0].text
