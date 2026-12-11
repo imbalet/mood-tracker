@@ -657,6 +657,9 @@ class FieldSettingsQuestionnaireSelectScreen(Screen):
                 ),
             ),
         )
+        self._kbuilder.row(
+            (TextKey.BACK_TO_MENU, MenuCallback(section=MenuSection.HOME))
+        )
         return self._kbuilder.as_markup()
 
 
