@@ -24,7 +24,7 @@ async def test_existing_questionnaire_settings_migrate_to_shared_defaults() -> N
         async with admin.connect() as connection:
             await connection.exec_driver_sql(f'CREATE DATABASE "{name}"')
 
-        async def migrate(revision: str) -> None:
+        async def migrate(revision: str, action: str = "upgrade") -> None:
             process = await asyncio.create_subprocess_exec(
                 sys.executable,
                 "-m",
@@ -33,7 +33,7 @@ async def test_existing_questionnaire_settings_migrate_to_shared_defaults() -> N
                 f"database_url={test_url.render_as_string(hide_password=False)}",
                 "-x",
                 f"expected_database={name}",
-                "upgrade",
+                action,
                 revision,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
@@ -46,6 +46,7 @@ async def test_existing_questionnaire_settings_migrate_to_shared_defaults() -> N
         shared, mixed, state = uuid7(), uuid7(), uuid7()
         versions = {field_id: uuid7() for field_id in (shared, mixed, state)}
         recorded_day = uuid7()
+        recorded_event = uuid7()
         async with engine.begin() as connection:
             await connection.execute(
                 text(
@@ -112,6 +113,14 @@ async def test_existing_questionnaire_settings_migrate_to_shared_defaults() -> N
             )
             await connection.execute(
                 text(
+                    "INSERT INTO events (id, user_id, occurred_at, "
+                    "occurred_timezone, status) "
+                    "VALUES (:id, :user, '2025-01-02 12:00+00', 'UTC', 'draft')"
+                ),
+                {"id": recorded_event, "user": user},
+            )
+            await connection.execute(
+                text(
                     "INSERT INTO day_values (id, day_id, field_id, "
                     "field_version_id, value) VALUES (:id, :day, :field, :version, "
                     "CAST(:value AS jsonb))"
@@ -161,6 +170,38 @@ async def test_existing_questionnaire_settings_migrate_to_shared_defaults() -> N
         assert status == "complete"
         assert settings.sequential_day is False
         assert settings.day_question_order == [str(shared), str(mixed), str(state)]
+        async with engine.connect() as connection:
+            assert (
+                await connection.execute(
+                    text("SELECT to_regclass('events_user_occurred_active_idx')")
+                )
+            ).scalar_one() is not None
+        await migrate("d76f8e98f921", "downgrade")
+        async with engine.connect() as connection:
+            assert (
+                await connection.execute(
+                    text("SELECT to_regclass('events_user_occurred_active_idx')")
+                )
+            ).scalar_one() is None
+            assert (
+                await connection.execute(
+                    text("SELECT user_id FROM events WHERE id = :id"),
+                    {"id": recorded_event},
+                )
+            ).scalar_one() == user
+        await migrate("head")
+        async with engine.connect() as connection:
+            assert (
+                await connection.execute(
+                    text("SELECT to_regclass('events_user_occurred_active_idx')")
+                )
+            ).scalar_one() is not None
+            assert (
+                await connection.execute(
+                    text("SELECT user_id FROM events WHERE id = :id"),
+                    {"id": recorded_event},
+                )
+            ).scalar_one() == user
     finally:
         await engine.dispose()
         async with admin.connect() as connection:

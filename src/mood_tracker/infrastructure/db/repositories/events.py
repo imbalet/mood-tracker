@@ -1,6 +1,7 @@
 """Event repository with owner-scoped reads and soft deletion."""
 
 import calendar
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -46,18 +47,49 @@ class SqlAlchemyEventRepository(EventRepository):
 
     @override
     async def list_for_date(self, user_id: UUID, event_date: date) -> Sequence[Event]:
+        midnight = datetime.combine(event_date, time.min, UTC)
         rows = (
             await self._session.scalars(
                 select(EventOrm)
-                .where(EventOrm.user_id == user_id, EventOrm.deleted_at.is_(None))
+                .where(
+                    EventOrm.user_id == user_id,
+                    EventOrm.deleted_at.is_(None),
+                    EventOrm.occurred_at >= midnight - timedelta(days=1),
+                    EventOrm.occurred_at < midnight + timedelta(days=2),
+                )
                 .order_by(EventOrm.occurred_at)
             )
         ).all()
-        return [
-            await self._to_domain(row)
+        matching = [
+            row
             for row in rows
             if row.occurred_at.astimezone(ZoneInfo(row.occurred_timezone)).date()
             == event_date
+        ]
+        if not matching:
+            return []
+        event_ids = [row.id for row in matching]
+        value_rows = (
+            await self._session.scalars(
+                select(EventValueOrm).where(EventValueOrm.event_id.in_(event_ids))
+            )
+        ).all()
+        progress_rows = (
+            await self._session.scalars(
+                select(EventFieldProgressOrm).where(
+                    EventFieldProgressOrm.event_id.in_(event_ids)
+                )
+            )
+        ).all()
+        values_by_event: dict[UUID, list[EventValueOrm]] = defaultdict(list)
+        progress_by_event: dict[UUID, list[EventFieldProgressOrm]] = defaultdict(list)
+        for value in value_rows:
+            values_by_event[value.event_id].append(value)
+        for progress in progress_rows:
+            progress_by_event[progress.event_id].append(progress)
+        return [
+            self._map_event(row, values_by_event[row.id], progress_by_event[row.id])
+            for row in matching
         ]
 
     @override
@@ -164,6 +196,14 @@ class SqlAlchemyEventRepository(EventRepository):
                 )
             )
         ).all()
+        return self._map_event(row, value_rows, progress_rows)
+
+    @staticmethod
+    def _map_event(
+        row: EventOrm,
+        value_rows: Sequence[EventValueOrm],
+        progress_rows: Sequence[EventFieldProgressOrm],
+    ) -> Event:
         return Event(
             id=row.id,
             user_id=row.user_id,

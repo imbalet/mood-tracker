@@ -12,6 +12,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Interval,
     Numeric,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -217,6 +219,12 @@ class EventOrm(Timestamped, Base):
     __tablename__ = "events"
     __table_args__ = (
         CheckConstraint("status IN ('draft', 'complete')", name="events_status_check"),
+        Index(
+            "events_user_occurred_active_idx",
+            "user_id",
+            "occurred_at",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
     )
     id: Mapped[UUID] = mapped_column(postgresql.UUID(as_uuid=True), primary_key=True)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
