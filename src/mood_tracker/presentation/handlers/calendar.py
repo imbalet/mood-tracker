@@ -1,9 +1,8 @@
 """Telegram entry points for browsing diary dates and month images."""
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import date
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -12,6 +11,7 @@ from aiogram.types import BufferedInputFile, Message
 from aiogram_calendar.schemas import SimpleCalAct, SimpleCalendarCallback
 
 from mood_tracker.application.contracts.calendar import GetMonthCalendar
+from mood_tracker.application.ports import Clock
 from mood_tracker.presentation.callbacks.callbacks import (
     CalendarImageAction,
     CalendarImageCallback,
@@ -42,6 +42,7 @@ async def open_dates(
     telegram_id: int,
     state: FSMContext,
     services: ApplicationServices,
+    clock: Clock,
     presentation_data: PresentationData,
     update_main_message: UpdateMainMessage,
 ) -> None:
@@ -52,7 +53,7 @@ async def open_dates(
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
-    today = _today(profile.timezone.name)
+    today = profile.timezone.local_date_at(clock.now())
     await _render_dates(
         profile.id,
         today.replace(day=1),
@@ -70,6 +71,7 @@ async def browse_dates(
     telegram_id: int,
     state: FSMContext,
     services: ApplicationServices,
+    clock: Clock,
     presentation_data: PresentationData,
     update_main_message: UpdateMainMessage,
 ) -> None:
@@ -88,7 +90,7 @@ async def browse_dates(
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
-    today = _today(profile.timezone.name)
+    today = profile.timezone.local_date_at(clock.now())
     target = date(callback_data.year, callback_data.month, callback_data.day)
     if callback_data.act is SimpleCalAct.ignore:
         await query.answer()
@@ -123,6 +125,7 @@ async def open_month_image(
     telegram_id: int,
     state: FSMContext,
     services: ApplicationServices,
+    clock: Clock,
     calendar_images: MonthCalendarImageService,
     presentation_data: PresentationData,
     update_main_message: UpdateMainMessage,
@@ -136,7 +139,7 @@ async def open_month_image(
             await update_main_message("Сначала используй /start.")
         return
     await state.set_state(None)
-    month = _today(profile.timezone.name).replace(day=1)
+    month = profile.timezone.local_date_at(clock.now()).replace(day=1)
     await _render_month(
         profile.id,
         month,
@@ -154,6 +157,7 @@ async def browse_month_image(
     *,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     calendar_images: MonthCalendarImageService,
     presentation_data: PresentationData,
     update_main_message: UpdateMainMessage,
@@ -166,7 +170,7 @@ async def browse_month_image(
     current = date(callback_data.year, callback_data.month, 1)
     offset = -1 if callback_data.action is CalendarImageAction.PREVIOUS else 1
     month = _shift_month(current, offset)
-    today_month = _today(profile.timezone.name).replace(day=1)
+    today_month = profile.timezone.local_date_at(clock.now()).replace(day=1)
     if month > today_month:
         await query.answer("Будущего календаря ещё нет.", show_alert=True)
         return
@@ -233,7 +237,3 @@ def _navigation_month(action: SimpleCalAct, target: date, today: date) -> date:
 def _shift_month(month: date, offset: int) -> date:
     index = month.year * 12 + month.month - 1 + offset
     return date(index // 12, index % 12 + 1, 1)
-
-
-def _today(timezone: str) -> date:
-    return datetime.now(UTC).astimezone(ZoneInfo(timezone)).date()

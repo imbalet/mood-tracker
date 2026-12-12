@@ -28,7 +28,8 @@ def _update(chat_type: str, *, callback: bool = False) -> Update:
 
 @pytest.mark.parametrize("callback", [False, True])
 async def test_private_chat_reaches_handler(callback: bool) -> None:
-    middleware = ApplicationMiddleware(Mock(), Mock(), Mock())
+    clock = Mock()
+    middleware = ApplicationMiddleware(Mock(), Mock(), Mock(), clock)
     handler = AsyncMock(return_value="handled")
     data = {"state": Mock()}
 
@@ -36,6 +37,8 @@ async def test_private_chat_reaches_handler(callback: bool) -> None:
 
     assert result == "handled"
     assert data["telegram_id"] == 123
+    assert data["clock"] is clock
+    clock.now.assert_not_called()
     handler.assert_awaited_once()
 
 
@@ -44,7 +47,7 @@ async def test_private_chat_reaches_handler(callback: bool) -> None:
 async def test_non_private_chat_does_not_reach_handler(
     callback: bool, chat_type: str
 ) -> None:
-    middleware = ApplicationMiddleware(Mock(), Mock(), Mock())
+    middleware = ApplicationMiddleware(Mock(), Mock(), Mock(), Mock())
     handler = AsyncMock()
     with patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer:
         await middleware(handler, _update(chat_type, callback=callback), {})
@@ -65,7 +68,7 @@ async def test_callback_without_accessible_message_is_rejected(
     query = CallbackQuery(id="q", from_user=user, chat_instance="c", message=message)
     handler = AsyncMock()
     with patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer:
-        await ApplicationMiddleware(Mock(), Mock(), Mock())(
+        await ApplicationMiddleware(Mock(), Mock(), Mock(), Mock())(
             handler, Update(update_id=1, callback_query=query), {}
         )
     handler.assert_not_awaited()

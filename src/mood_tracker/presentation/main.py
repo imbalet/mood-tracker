@@ -15,6 +15,7 @@ from aiogram.types import BotCommand
 from mood_tracker.application.errors import ApplicationError
 from mood_tracker.config import get_settings
 from mood_tracker.healthcheck import start_healthcheck_server
+from mood_tracker.infrastructure.clock import SystemClock
 from mood_tracker.infrastructure.db.session import create_session_factory
 from mood_tracker.logger import setup_logging
 from mood_tracker.presentation.error_handler import (
@@ -75,7 +76,7 @@ async def run() -> None:
         fields_router,
     )
     dispatcher.update.middleware(
-        ApplicationMiddleware(services, sender, calendar_images)
+        ApplicationMiddleware(services, sender, calendar_images, SystemClock())
     )
     dispatcher.callback_query.middleware(CallbackMessageMiddleware())
     health_task = asyncio.create_task(

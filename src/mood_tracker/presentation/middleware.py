@@ -8,6 +8,7 @@ from aiogram import BaseMiddleware
 from aiogram.enums import ChatType
 from aiogram.types import CallbackQuery, InaccessibleMessage, TelegramObject, Update
 
+from mood_tracker.application.ports import Clock
 from mood_tracker.presentation.rendering.calendar import MonthCalendarImageService
 from mood_tracker.presentation.services import ApplicationServices
 from mood_tracker.presentation.state import PresentationData
@@ -24,9 +25,11 @@ class ApplicationMiddleware(BaseMiddleware):
         services: ApplicationServices,
         sender: Sender,
         calendar_images: MonthCalendarImageService,
+        clock: Clock,
     ) -> None:
         self._services = services
         self._sender = sender
+        self._clock = clock
         self._calendar_images = calendar_images
 
     @override
@@ -56,6 +59,7 @@ class ApplicationMiddleware(BaseMiddleware):
             return None
         data["telegram_id"] = telegram_id
         data["services"] = self._services
+        data["clock"] = self._clock
         data["calendar_images"] = self._calendar_images
         presentation_data = PresentationData(data["state"])
         data["presentation_data"] = presentation_data

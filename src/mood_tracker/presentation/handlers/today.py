@@ -1,7 +1,6 @@
 """Handlers for filling, resuming and editing a daily entry."""
 
-from datetime import UTC, date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date, datetime
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -23,6 +22,7 @@ from mood_tracker.application.contracts.questionnaires import (
     QuestionnaireFieldItem,
 )
 from mood_tracker.application.errors import DayNotFound, FieldNotFound
+from mood_tracker.application.ports import Clock
 from mood_tracker.application.use_cases.day_settings import ordered_questions
 from mood_tracker.domain.entities import Event, Field, TextConfig, UserProfile
 from mood_tracker.domain.enums import (
@@ -121,6 +121,7 @@ async def open_today_from_menu(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     # TODO: maybe move user profile check to middleware
@@ -130,7 +131,9 @@ async def open_today_from_menu(
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
-    form = await services.get_day().execute(GetDay(profile.id, _today(profile)))
+    form = await services.get_day().execute(
+        GetDay(profile.id, profile.timezone.local_date_at(clock.now()))
+    )
     sequential = profile.sequential_day and (
         form.day is None or form.day.status is DayStatus.DRAFT
     )
@@ -166,6 +169,7 @@ async def save_value(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     """Persist a Scale or Ordinal answer selected from an inline keyboard."""
@@ -195,6 +199,7 @@ async def save_value(
             day_date,
             services,
             update_main_message,
+            instant=clock.now(),
         )
 
 
@@ -206,6 +211,7 @@ async def open_day_card(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     """Return from an answer prompt to the selected day summary."""
@@ -221,6 +227,7 @@ async def open_day_card(
         day_date,
         services,
         update_main_message,
+        instant=clock.now(),
     )
 
 
@@ -342,6 +349,7 @@ async def confirm_reference(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     """Persist the answer to a candidate best/worst reference day."""
@@ -362,14 +370,16 @@ async def confirm_reference(
         await query.answer(TEXTS[TextKey.DAY_UNAVAILABLE], show_alert=True)
         return
     await query.answer()
+    now = clock.now()
     await _render_after_answer(
         query,
         state,
         presentation_data,
         profile,
-        _today(profile),
+        profile.timezone.local_date_at(now),
         services,
         update_main_message,
+        instant=now,
     )
 
 
@@ -411,6 +421,7 @@ async def save_text(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     """Persist text supplied for the pending Text field."""
@@ -449,6 +460,7 @@ async def save_text(
         services,
         update_main_message,
         create_new=True,
+        instant=clock.now(),
     )
 
 
@@ -488,9 +500,13 @@ async def _render_after_answer(
     services: ApplicationServices,
     update_main_message: UpdateMainMessage,
     *,
+    instant: datetime,
     create_new: bool = False,
 ) -> None:
-    if await presentation_data.is_sequential_day() and day_date == _today(profile):
+    if (
+        await presentation_data.is_sequential_day()
+        and day_date == profile.timezone.local_date_at(instant)
+    ):
         await _continue_sequential(
             event,
             state,
@@ -594,10 +610,6 @@ async def render_day(
         DayCardScreen(form=form, events=events, event_items=event_items),
         create_new=create_new,
     )
-
-
-def _today(profile: UserProfile) -> date:
-    return datetime.now(UTC).astimezone(ZoneInfo(profile.timezone.name)).date()
 
 
 def _parse_day(value: str) -> date | None:

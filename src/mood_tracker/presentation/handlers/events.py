@@ -21,6 +21,7 @@ from mood_tracker.application.contracts.events import (
 )
 from mood_tracker.application.contracts.questionnaires import ListQuestionnaireFields
 from mood_tracker.application.errors import FieldNotFound
+from mood_tracker.application.ports import Clock
 from mood_tracker.domain.entities import Field, OrdinalConfig, ScaleConfig, UserProfile
 from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
@@ -64,6 +65,7 @@ async def capture_event(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     """Create a quick draft or start today's complete questionnaire."""
@@ -90,7 +92,9 @@ async def capture_event(
             update_main_message,
         )
         return
-    await update_main_message(ChooseEventCompleteScreen(date=_today(profile)))
+    await update_main_message(
+        ChooseEventCompleteScreen(date=profile.timezone.local_date_at(clock.now()))
+    )
 
 
 @router.callback_query(EventCallback.filter(F.action == EventAction.START))
@@ -101,6 +105,7 @@ async def start_event_from_day(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     profile = await get_user_profile(telegram_id, services)
@@ -109,7 +114,9 @@ async def start_event_from_day(
         return
     day = _parse_day(callback_data.day)
     await update_main_message(
-        AskTimeScreen(allow_now=day == _today(profile), day_date=day)
+        AskTimeScreen(
+            allow_now=day == profile.timezone.local_date_at(clock.now()), day_date=day
+        )
     )
 
 
@@ -120,13 +127,16 @@ async def quick_text_prompt(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
         return
     await state.set_state(EventFlow.waiting_text)
-    await presentation_data.write(EventInputData(None, _today(profile)))
+    await presentation_data.write(
+        EventInputData(None, profile.timezone.local_date_at(clock.now()))
+    )
     await update_main_message(SendTextScreen())
 
 
@@ -242,6 +252,7 @@ async def choose_time(
     presentation_data: PresentationData,
     telegram_id: int,
     services: ApplicationServices,
+    clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
     profile = await get_user_profile(telegram_id, services)
@@ -254,7 +265,7 @@ async def choose_time(
         await presentation_data.write(EventInputData(None, day_date))
         await update_main_message(SetTimeScreen())
         return
-    current_time = datetime.now(UTC).astimezone(ZoneInfo(profile.timezone.name)).time()
+    current_time = clock.now().astimezone(ZoneInfo(profile.timezone.name)).time()
     await _create_and_prompt(
         query,
         state,
@@ -556,10 +567,6 @@ async def _render_event(
         ),
         create_new=create_new,
     )
-
-
-def _today(profile: UserProfile) -> date:
-    return datetime.now(UTC).astimezone(ZoneInfo(profile.timezone.name)).date()
 
 
 def _parse_day(value: str) -> date:
