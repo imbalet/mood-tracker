@@ -108,6 +108,30 @@ class DayValuePromptView:
     can_clear: bool = False
 
 
+def _card_text(
+    date_label: str,
+    is_complete: bool,
+    entries: list[DayEntryView] | tuple[DayEntryView, ...],
+    *,
+    empty_separator: str = "\n",
+) -> str:
+    status = TextKey.DAY_COMPLETE if is_complete else TextKey.DAY_DRAFT
+    lines = [f"<b>{date_label}</b> · {TEXTS[status]}"]
+    if not entries:
+        lines.append(TEXTS[TextKey.EMPTY_DAY])
+        return empty_separator.join(lines)
+    for entry in entries:
+        emoji = f"{escape(entry.emoji)} " if entry.emoji else ""
+        value = (
+            TEXTS[TextKey.DAY_SKIPPED]
+            if entry.is_skipped
+            else entry.rendered_value or ""
+        )
+        suffix = TEXTS[TextKey.DAY_DEFAULT_SUFFIX] if entry.is_default else ""
+        lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
+    return "\n".join(lines)
+
+
 @dataclass
 class DayCardScreen(Screen):
     KEYBOARD_ROW_WIDTH: ClassVar[int] = 1
@@ -224,20 +248,7 @@ class DayCardScreen(Screen):
         date_label = self.form.day_date.strftime("%d.%m.%Y")
         entries = self._entry_views(self.form)
 
-        status = TextKey.DAY_COMPLETE if is_complete else TextKey.DAY_DRAFT
-        lines = [f"<b>{date_label}</b> · {TEXTS[status]}"]
-        if not entries:
-            lines.append(TEXTS[TextKey.EMPTY_DAY])
-        for entry in entries:
-            emoji = f"{escape(entry.emoji)} " if entry.emoji else ""
-            value = (
-                TEXTS[TextKey.DAY_SKIPPED]
-                if entry.is_skipped
-                else entry.rendered_value or ""
-            )
-            suffix = TEXTS[TextKey.DAY_DEFAULT_SUFFIX] if entry.is_default else ""
-            lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
-        text = "\n".join(lines)
+        text = _card_text(date_label, is_complete, entries)
         if self.events:
             context = render_event_context(self.events, self.event_items)
             return InputRichMessage(html=f"<p>{text}</p>{context}")
@@ -302,25 +313,6 @@ class DayValuePromptScreen(Screen):
     events: tuple[Event, ...] = ()
     event_items: tuple[QuestionnaireFieldItem, ...] = ()
 
-    @staticmethod
-    def _card_text(view: DayCardView) -> str:
-        # TODO: maybe reuse from `text` method above
-        status = TextKey.DAY_COMPLETE if view.is_complete else TextKey.DAY_DRAFT
-        lines = [f"<b>{view.date_label}</b> · {TEXTS[status]}"]
-        if not view.entries:
-            lines.append(TEXTS[TextKey.EMPTY_DAY])
-            return "\n\n".join(lines)
-        for entry in view.entries:
-            emoji = f"{escape(entry.emoji)} " if entry.emoji else ""
-            value = (
-                TEXTS[TextKey.DAY_SKIPPED]
-                if entry.is_skipped
-                else entry.rendered_value or ""
-            )
-            suffix = TEXTS[TextKey.DAY_DEFAULT_SUFFIX] if entry.is_default else ""
-            lines.append(f"{emoji}<b>{escape(entry.name)}</b>: {value}{suffix}")
-        return "\n".join(lines)
-
     @override
     def _text(self) -> ScreenContent:
         prompt = (
@@ -328,7 +320,16 @@ class DayValuePromptScreen(Screen):
             if self.view.kind is DayPromptKind.TEXT
             else TEXTS[TextKey.SELECT_VALUE].format(name=escape(self.view.field_name))
         )
-        parts = [self._card_text(self.view.card), self.error, prompt]
+        parts = [
+            _card_text(
+                self.view.card.date_label,
+                self.view.card.is_complete,
+                self.view.card.entries,
+                empty_separator="\n\n",
+            ),
+            self.error,
+            prompt,
+        ]
 
         text = "\n\n".join(part for part in parts if part)
         if self.events:

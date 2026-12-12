@@ -22,11 +22,6 @@ from mood_tracker.domain.value_objects import UserTimezone
 from mood_tracker.presentation.screens.day import (
     DayCardScreen,
     DayValuePromptScreen,
-)
-from mood_tracker.presentation.screens.day import (
-    make_day_value_prompt_view as make_screen_prompt_view,
-)
-from mood_tracker.presentation.view_models import (
     make_day_card_view,
     make_day_value_prompt_view,
 )
@@ -49,6 +44,12 @@ def test_day_card_shows_saved_values_skips_and_current_prompt(
     assert "<b>Состояние</b>: 6/10" in screen.content
     assert "<b>Комментарий</b>: пропущено" in screen.content
     assert screen.content.endswith("<b>Состояние</b>\nВыбери значение.")
+    assert screen.reply_markup is not None
+    assert any(
+        button.text == "6"
+        for row in screen.reply_markup.inline_keyboard
+        for button in row
+    )
 
 
 def test_day_card_shows_escaped_collapsible_event_and_preserves_full_value(
@@ -277,7 +278,9 @@ def test_saved_text_can_be_cleared_but_not_skipped(day_factory, field_factory) -
         placements={field.id: QuestionnaireField(field.id, 0)},
     )
     markup = (
-        DayValuePromptScreen(make_screen_prompt_view(form, field)).render().reply_markup
+        DayValuePromptScreen(make_day_value_prompt_view(form, field))
+        .render()
+        .reply_markup
     )
     assert markup is not None
     labels = [button.text for row in markup.inline_keyboard for button in row]
