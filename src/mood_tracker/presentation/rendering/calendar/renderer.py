@@ -1,17 +1,15 @@
 import calendar
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import lru_cache, partial
 from io import BytesIO
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal
 
-import skia
-from pictex import Column, Element, Row, Text
-from pictex import Image as PicTexImage
-from pictex.models import BackgroundImage, CropMode, FontSmoothing
-from pictex.renderer.renderer import Renderer
 from PIL import Image, ImageChops, ImageColor, ImageDraw
+
+from mood_tracker.presentation.rendering.calendar.layout import Box, Placed, column, row
+from mood_tracker.presentation.rendering.calendar.typography import CalendarText
 
 type XYPair = tuple[int, int]
 DotStyle = Literal["solid", "hatched"]
@@ -209,152 +207,109 @@ def _dot_ring(
     return _png_from_alpha(alpha, color, size)
 
 
-class _MemoryBackgroundImage(BackgroundImage):
-    def __init__(self, image: skia.Image) -> None:
-        super().__init__(path="")
-        self._skia_image = image
-
-    @override
-    def __deepcopy__(self, memo: dict[int, object]) -> _MemoryBackgroundImage:
-        del memo
-        return _MemoryBackgroundImage(self._skia_image)
-
-
-def _png_image(data: bytes) -> PicTexImage:
-    decoded = skia.Image.MakeFromEncoded(data)
-    if decoded is None:
-        raise ValueError("Unable to decode generated dot PNG")
-    # PicTex has no public constructor for an in-memory background image.
-    # Keep this private-style access isolated for PicTex upgrade checks.
-    image = PicTexImage("")
-    image._style.background_image.set(_MemoryBackgroundImage(decoded))
-    return image
-
-
-def _own_children(children: Sequence[Element | str]) -> list[Element]:
-    """Wrap text children without PicTex's defensive copies of owned builders."""
-    return [Text(child) if isinstance(child, str) else child for child in children]
-
-
-class _OwnedRow(Row):
-    """PicTex row for children created exclusively for one calendar render."""
-
-    @override
-    def _parse_children(self, *children: Element | str) -> list[Element]:
-        return _own_children(children)
-
-
-class _OwnedColumn(Column):
-    """PicTex column that avoids defensive copies of one-use child builders."""
-
-    @override
-    def _parse_children(self, *children: Element | str) -> list[Element]:
-        return _own_children(children)
+def _paint_text(
+    font: CalendarText,
+    text: str,
+    position: XYPair,
+    color: str,
+    image: Image.Image,
+    x: int,
+    y: int,
+) -> None:
+    font.draw_centered(image, text, x + position[0], y + position[1], color)
 
 
 class CalendarRenderer:
     def __init__(self, config: Config | None = None) -> None:
         self.config = config or Config()
 
-    @staticmethod
-    def _fixed_square(element: Element, size: int) -> Element:
-        """Prevent PicTex flex sizing from distorting a round status marker."""
-        return (
-            element.size(width=size, height=size)
-            .min_width(size)
-            .max_width(size)
-            .min_height(size)
-            .max_height(size)
-            .aspect_ratio(1)
-            .flex_shrink(0)
-        )
-
-    def _status_dot(self, color: str, dot_style: DotStyle) -> Element:
-        size = self.config.status_dot.size
-        if dot_style == "solid":
-            return self._fixed_square(
-                _OwnedRow().background_color(color).border_radius("50%"), size
-            )
-        if dot_style == "hatched":
-            return self._fixed_square(_png_image(_hatched_dot(color, size)), size)
-        raise ValueError(f"Unknown dot style: {dot_style!r}")
-
-    def _dot_stroke(self, stroke: DotStroke, color: str) -> Element:
-        dot = self.config.status_dot
-        png = _dot_ring(color, dot.size, dot.stroke_width, stroke, dot.stroke_dashes)
-        return self._fixed_square(_png_image(png), dot.size)
-
-    def _event_marker(self) -> Element:
-        marker = self.config.event_marker
-        return self._fixed_square(
-            _OwnedRow().background_color(marker.color).border_radius("50%"),
-            marker.size,
-        )
-
     def render_calendar(
         self, *, year: int, month: int, day_data: Mapping[int, DayInfo]
     ) -> bytes:
-        layout = self.make_calendar(year=year, month=month, day_data=day_data)
-        image = Renderer().render_as_bitmap(  # type: ignore[no-untyped-call]
-            layout._to_node(),  # The layout is a fresh, owned tree.
-            CropMode.NONE,
-            FontSmoothing.SUBPIXEL,
-        )
-        encoded = image.skia_image.encodeToData(skia.EncodedImageFormat.kPNG, 100)
-        if encoded is None:
-            raise RuntimeError("Failed to encode calendar PNG")
-        return bytes(encoded.bytes())
-
-    def make_calendar(
-        self, *, year: int, month: int, day_data: Mapping[int, DayInfo]
-    ) -> Column:
         self._validate_days(year, month, day_data)
         config = self.config
-        header = (
-            _OwnedColumn(
-                Text(f"{config.constants.months[month]} {year}")
-                .font_family(config.header.font_path)
-                .font_size(config.header.font_size)
-                .font_weight(config.header.font_weight)
-                .color(config.header.text_color)
-            )
-            .size(width="auto", height=config.header.height)
-            .padding(*config.header.padding)
-            .justify_content("center")
-            .align_items("start")
-            .background_color(config.header.background)
-            .border_radius(config.header.radius)
+        weekday = config.weekday
+        header_font = CalendarText(
+            config.header.font_path,
+            config.emoji.font_path,
+            config.header.font_size,
+            config.header.font_weight,
         )
-        weekdays = _OwnedRow(
-            *[
-                _OwnedRow(
-                    Text(name)
-                    .font_size(config.weekday.font_size)
-                    .font_weight(config.weekday.font_weight)
-                    .color(config.weekday.text_color)
+        weekday_font = CalendarText(
+            _FONT_DIR / "InterVariable.ttf",
+            config.emoji.font_path,
+            weekday.font_size,
+            weekday.font_weight,
+        )
+        day_font = CalendarText(
+            _FONT_DIR / "InterVariable.ttf",
+            config.emoji.font_path,
+            weekday.day_number_size,
+            400,
+        )
+        emoji_font = CalendarText(
+            _FONT_DIR / "InterVariable.ttf", config.emoji.font_path, config.emoji.size
+        )
+        title = f"{config.constants.months[month]} {year}"
+        title_width = round(header_font.font.getlength(title))
+        header_width = title_width + 2 * config.header.padding[1]
+        header = Box(
+            header_width,
+            config.header.height,
+            background=config.header.background,
+            radius=config.header.radius,
+            paint=lambda image, x, y: header_font.draw_centered(
+                image,
+                title,
+                x + header_width // 2,
+                y + config.header.height // 2,
+                config.header.text_color,
+            ),
+        )
+        names = row(
+            [
+                Box(
+                    weekday.card_size,
+                    weekday.weekday_name_height,
+                    paint=partial(
+                        _paint_text,
+                        weekday_font,
+                        name,
+                        (weekday.card_size // 2, weekday.weekday_name_height // 2),
+                        weekday.text_color,
+                    ),
                 )
-                .size(
-                    width=config.weekday.card_size,
-                    height=config.weekday.weekday_name_height,
-                )
-                .justify_content("center")
-                .align_items("center")
                 for name in config.constants.weekdays
-            ]
-        ).gap(config.weekday.grid_gap)
-        weeks = self._month_weeks(year, month)
-        grid = (
-            _OwnedColumn(weekdays, *[self._week(week, day_data) for week in weeks])
-            .gap(config.weekday.grid_gap)
-            .size(width=config.calendar_width)
+            ],
+            weekday.grid_gap,
         )
-        return (
-            _OwnedColumn(header, grid)
-            .size(width=config.root_width)
-            .padding(config.outer_padding)
-            .gap(config.content_gap)
-            .background_color(config.background)
+        weeks = calendar.Calendar(config.first_weekday).monthdayscalendar(year, month)
+        weeks.extend([[0] * 7 for _ in range(6 - len(weeks))])
+        week_rows = [
+            row(
+                [
+                    self._day_card(day, day_data[day], day_font, emoji_font)
+                    if day
+                    else Box(weekday.card_size, weekday.card_size)
+                    for day in week
+                ],
+                weekday.grid_gap,
+            )
+            for week in weeks
+        ]
+        grid = column([names, *week_rows], weekday.grid_gap)
+        content = column([header, grid], config.content_gap)
+        root = Box(
+            config.root_width,
+            content.height + 2 * config.outer_padding,
+            children=(Placed(content, config.outer_padding, config.outer_padding),),
+            background=config.background,
         )
+        image = Image.new("RGB", (root.width, root.height), config.background)
+        root.draw(image)
+        with BytesIO() as output:
+            image.save(output, format="PNG")
+            return output.getvalue()
 
     def _validate_days(
         self, year: int, month: int, data: Mapping[int, DayInfo]
@@ -367,130 +322,112 @@ class CalendarRenderer:
         if len(self.config.constants.weekdays) != 7:
             raise ValueError("Exactly seven weekday names are required")
 
-    def _month_weeks(self, year: int, month: int) -> list[list[int]]:
-        try:
-            calendar.monthrange(year, month)
-        except (calendar.IllegalMonthError, ValueError) as error:
-            raise ValueError(f"Invalid year/month: {year}-{month}") from error
-        weeks = calendar.Calendar(self.config.first_weekday).monthdayscalendar(
-            year, month
-        )
-        weeks.extend([[0] * 7 for _ in range(6 - len(weeks))])
-        return weeks
-
-    def _week(self, week: Sequence[int], data: Mapping[int, DayInfo]) -> Row:
-        cells = [
-            self.make_empty_day() if day == 0 else self.make_day_card(day, data[day])
-            for day in week
-        ]
-        return _OwnedRow(*cells).gap(self.config.weekday.grid_gap)
-
-    def make_empty_day(self) -> Row:
-        size = self.config.weekday.card_size
-        return _OwnedRow().size(width=size, height=size)
-
-    def make_day_card(self, day: int, info: DayInfo | None = None) -> Element:
-        info = info or DayInfo()
-        style, size = self.config, self.config.weekday.card_size
-        children: list[Element] = [
-            self._place(
-                Text(str(day))
-                .font_size(style.weekday.day_number_size)
-                .font_weight(700)
-                .color(info.text_color),
-                style.day_number.position,
-            )
-        ]
-        if info.dot_color is not None:
-            children.append(
-                self._place(
-                    self._status_dot(info.dot_color, info.dot_style),
-                    style.status_dot.position,
-                )
-            )
-            if info.dot_stroke is not None and info.dot_stroke_color is not None:
-                children.append(
-                    self._place(
-                        self._dot_stroke(info.dot_stroke, info.dot_stroke_color),
-                        style.status_dot.position,
-                    )
-                )
-        if info.has_events:
-            children.append(
-                self._place(self._event_marker(), style.event_marker.position)
-            )
-        if info.emojis:
-            children.append(self._emoji_grid(info.emojis))
-        card = (
-            _OwnedColumn(*children)
-            .size(width=size, height=size)
-            .background_color(info.background)
-            .border_radius(style.weekday.card_radius)
-        )
-        return (
-            card
-            if info.border_color is None
-            else card.border(info.border_width, info.border_color)
-        )
-
-    def _check_cell(self, position: XYPair, label: str = "Position") -> None:
-        row, column = position
+    def _center(self, position: XYPair) -> XYPair:
+        row_index, column_index = position
         rows, columns = self.config.weekday.grid_size
-        if not 0 <= row < rows or not 0 <= column < columns:
-            raise ValueError(f"{label} {position!r} is outside {rows}x{columns}")
-
-    def _place(self, element: Element, position: XYPair) -> Element:
-        self._check_cell(position)
-        row, column = position
+        if not 0 <= row_index < rows or not 0 <= column_index < columns:
+            raise ValueError(f"Position {position!r} is outside {rows}x{columns}")
         anchors = self.config.weekday.grid_anchors
-        rows, columns = self.config.weekday.grid_size
         if len(anchors) < max(rows, columns):
             raise ValueError(
                 "grid_anchors must cover every configured grid row and column"
             )
+        size = self.config.weekday.card_size
         return (
-            element.absolute_position(top=anchors[row], left=anchors[column])
-            .translate(x="-50%", y="-50%")
-            .flex_shrink(0)
+            round(size * float(anchors[column_index].removesuffix("%")) / 100),
+            round(size * float(anchors[row_index].removesuffix("%")) / 100),
         )
 
-    def _emoji_grid(self, emojis: Sequence[str | None]) -> Column:
+    def _day_card(
+        self, day: int, info: DayInfo, day_font: CalendarText, emoji_font: CalendarText
+    ) -> Box:
         config = self.config
-        if len(emojis) > len(config.emoji.positions):
+        size = config.weekday.card_size
+        if len(info.emojis) > len(config.emoji.positions):
             raise ValueError("Too many emojis for the configured calendar card")
-        rows, columns = config.weekday.grid_size
-        values: list[list[str | None]] = [[None] * columns for _ in range(rows)]
-        for emoji, position in zip(emojis, config.emoji.positions):
-            self._check_cell(position, "Emoji position")
-            row, column = position
-            values[row][column] = emoji
-        slot_width = config.weekday.card_size // columns
-        slot_height = config.weekday.card_size // rows
-        grid_rows = [
-            _OwnedRow(
-                *[self._emoji_slot(value, slot_width, slot_height) for value in row]
-            ).gap(config.emoji.gap)
-            for row in values
-        ]
-        return (
-            _OwnedColumn(*grid_rows)
-            .gap(config.emoji.gap)
-            .size(width=config.weekday.card_size, height=config.weekday.card_size)
-            .absolute_position(top=0, left=0)
-        )
-
-    def _emoji_slot(self, emoji: str | None, width: int, height: int) -> Row:
-        if emoji is None:
-            return _OwnedRow().size(width=width, height=height)
-        return (
-            _OwnedRow(
-                Text(emoji)
-                .font_family(self.config.emoji.font_path)
-                .font_size(self.config.emoji.size)
+        number_x, number_y = self._center(config.day_number.position)
+        children: list[Placed] = [
+            Placed(
+                Box(
+                    size,
+                    size,
+                    paint=lambda image, x, y: day_font.draw_centered(
+                        image, str(day), x + number_x, y + number_y, info.text_color
+                    ),
+                )
             )
-            .size(width=width, height=height)
-            .justify_content("center")
-            .align_items("center")
+        ]
+        if info.dot_color is not None:
+            dot_x, dot_y = self._center(config.status_dot.position)
+            dot_size = config.status_dot.size
+
+            def paint_dot(image: Image.Image, x: int, y: int) -> None:
+                left, top = x + dot_x - dot_size // 2, y + dot_y - dot_size // 2
+                if info.dot_style == "solid":
+                    ImageDraw.Draw(image).ellipse(
+                        (left, top, left + dot_size - 1, top + dot_size - 1),
+                        fill=info.dot_color,
+                    )
+                else:
+                    with Image.open(
+                        BytesIO(_hatched_dot(info.dot_color or "#000000", dot_size))
+                    ) as dot:
+                        image.paste(dot, (left, top), dot)
+                if info.dot_stroke is not None and info.dot_stroke_color is not None:
+                    png = _dot_ring(
+                        info.dot_stroke_color,
+                        dot_size,
+                        config.status_dot.stroke_width,
+                        info.dot_stroke,
+                        config.status_dot.stroke_dashes,
+                    )
+                    with Image.open(BytesIO(png)) as ring:
+                        image.paste(ring, (left, top), ring)
+
+            children.append(Placed(Box(size, size, paint=paint_dot)))
+        if info.has_events:
+            event_x, event_y = self._center(config.event_marker.position)
+            marker_size = config.event_marker.size
+
+            def paint_event(image: Image.Image, x: int, y: int) -> None:
+                left, top = (
+                    x + event_x - marker_size // 2,
+                    y + event_y - marker_size // 2,
+                )
+                ImageDraw.Draw(image).ellipse(
+                    (left, top, left + marker_size - 1, top + marker_size - 1),
+                    fill=config.event_marker.color,
+                )
+
+            children.append(Placed(Box(size, size, paint=paint_event)))
+        rows, columns = config.weekday.grid_size
+        slot_width, slot_height = size // columns, size // rows
+        for value, position in zip(info.emojis, config.emoji.positions):
+            # Validate reserved empty slots too, just as the old renderer did.
+            self._center(position)
+            if value is not None:
+                r, c = position
+                x = c * (slot_width + config.emoji.gap) + slot_width // 2
+                y = r * (slot_height + config.emoji.gap) + slot_height // 2
+                children.append(
+                    Placed(
+                        Box(
+                            size,
+                            size,
+                            paint=partial(
+                                _paint_text, emoji_font, value, (x, y), "#000000"
+                            ),
+                        )
+                    )
+                )
+        return Box(
+            size,
+            size,
+            tuple(children),
+            background=info.background,
+            radius=config.weekday.card_radius,
+            border=info.border_color,
+            border_width=info.border_width,
         )
 
     def render_to_file(

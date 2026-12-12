@@ -13,3 +13,13 @@
 
 The fonts are bundled solely as part of this application and are not sold
 separately.
+
+## Inter font
+
+`src/mood_tracker/presentation/assets/fonts/InterVariable.ttf` is the unmodified
+Inter Variable font previously bundled by PicTex (version 4.001).
+
+- Copyright 2016 The Inter Project Authors
+- License: SIL Open Font License 1.1
+- License text: `src/mood_tracker/presentation/assets/fonts/OFL-1.1.txt`
+- Source: <https://github.com/rsms/inter>

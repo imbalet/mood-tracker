@@ -12,9 +12,7 @@ RUN uv sync --frozen --no-dev
 FROM python:3.14-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libegl1 \
-    libgl1 \
-    libglib2.0-0 \
+    libraqm0 \
     fontconfig \
     && rm -rf /var/lib/apt/lists/*
 

@@ -5,6 +5,8 @@ Telegram-бот для ежедневной фиксации психологи�
 ## Требования
 
 - Python 3.14 и [uv](https://docs.astral.sh/uv/).
+- Для локальной отрисовки календаря — Pillow с поддержкой RAQM и Fontconfig
+  (`libraqm0` и `fontconfig` в Debian/Ubuntu). Docker-образ устанавливает их сам.
 - Docker Engine с Docker Compose для PostgreSQL и integration tests.
 - Токен Telegram-бота от [@BotFather](https://t.me/BotFather).
 
@@ -38,6 +40,11 @@ docker compose up -d db
 uv run alembic upgrade head
 uv run python -m mood_tracker.presentation.main
 ```
+
+Поддержку сложного текста и составных emoji в локальном Pillow можно проверить
+командой `uv run python -c "from PIL import features; print(features.check('raqm'))"`:
+ожидается `True`. Для отсутствующих в комплектных шрифтах символов календарь
+использует шрифты системы через Fontconfig, если они доступны.
 
 Проверить готовность базы можно командой `docker compose ps`. Для просмотра
 логов базы используйте `docker compose logs -f db`.
