@@ -18,7 +18,7 @@ from mood_tracker.presentation.callbacks.callbacks import (
     MenuCallback,
     MenuSection,
 )
-from mood_tracker.presentation.handlers.today import render_day
+from mood_tracker.presentation.handlers.day_ui import render_day
 from mood_tracker.presentation.queries import get_user_profile
 from mood_tracker.presentation.rendering.calendar import MonthCalendarImageService
 from mood_tracker.presentation.screens.calendar import (

@@ -12,12 +12,12 @@ from mood_tracker.presentation.callbacks.callbacks import (
     FieldAction,
     FieldCallback,
 )
+from mood_tracker.presentation.handlers.day_answers import complete_day
 from mood_tracker.presentation.handlers.fields.display import (
     change_default,
     choose_default_option,
     save_default,
 )
-from mood_tracker.presentation.handlers.today import complete_day
 from mood_tracker.presentation.screens.fields import DefaultOptionScreen
 from mood_tracker.presentation.state import FieldDefaultData
 
@@ -185,11 +185,11 @@ async def test_day_completion_shows_error_for_missing_required(user_factory) -> 
     services.complete_day.return_value.execute = AsyncMock(side_effect=IncompleteDay())
     with (
         patch(
-            "mood_tracker.presentation.handlers.today._get_day_context",
+            "mood_tracker.presentation.handlers.day_answers.get_day_context",
             AsyncMock(return_value=(profile, target)),
         ),
         patch(
-            "mood_tracker.presentation.handlers.today.render_day", AsyncMock()
+            "mood_tracker.presentation.handlers.day_answers.render_day", AsyncMock()
         ) as render,
     ):
         await complete_day(

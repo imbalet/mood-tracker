@@ -8,24 +8,24 @@ from mood_tracker.application.use_cases._loaders import (
     require_questionnaire,
     require_user,
 )
-from mood_tracker.domain.entities import Day, Field
+from mood_tracker.application.use_cases.day_settings import ordered_questions
+from mood_tracker.domain.entities import Day, Field, UserProfile
 from mood_tracker.domain.enums import DayStatus, QuestionnaireKind
 
 
 def next_unfinished_field(
-    day: Day | None, items: tuple[QuestionnaireFieldItem, ...]
+    user: UserProfile, day: Day | None, items: tuple[QuestionnaireFieldItem, ...]
 ) -> Field | None:
-    """Return the next enabled placement that has no saved progress."""
+    """Select the next required question in the user's chosen order."""
     if day is not None and day.status is DayStatus.COMPLETE:
         return None
     return next(
         (
             item.field
-            for item in items
-            if (
-                item.placement.is_enabled
-                and (day is None or not day.has_completed_step(item.field.id))
-            )
+            for item in ordered_questions(user, items)
+            if item.placement.is_enabled
+            and item.field.default is None
+            and (day is None or item.field.id not in day.response.answers)
         ),
         None,
     )
@@ -56,5 +56,5 @@ class GetDayUseCase:
                 day=day,
                 fields=fields,
                 placements=questionnaire.fields,
-                next_field=next_unfinished_field(day, items),
+                next_field=next_unfinished_field(user, day, items),
             )

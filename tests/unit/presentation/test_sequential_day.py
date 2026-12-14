@@ -8,7 +8,8 @@ from mood_tracker.application.contracts.questionnaires import QuestionnaireField
 from mood_tracker.domain.entities import FieldDefault
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.presentation.callbacks.callbacks import DayModeCallback
-from mood_tracker.presentation.handlers.today import _continue_sequential
+from mood_tracker.presentation.handlers.day_ui import continue_sequential
+from mood_tracker.presentation.handlers.today import router as today_router
 from mood_tracker.presentation.screens.day import DayCardScreen, DayValuePromptScreen
 from mood_tracker.presentation.screens.day_settings import DaySettingsScreen
 
@@ -29,7 +30,7 @@ async def test_resume_asks_first_unanswered_field_in_custom_order(
     }
     day = day_factory.build(user_id=user.id)
     day.save_value(second.current_version, 4)
-    form = DayForm(date(2025, 1, 2), day, fields, None, placements)
+    form = DayForm(date(2025, 1, 2), day, fields, first, placements)
     services = MagicMock()
     services.get_day.return_value.execute = AsyncMock(return_value=form)
     services.list_questionnaire_fields.return_value.execute = AsyncMock(
@@ -43,7 +44,7 @@ async def test_resume_asks_first_unanswered_field_in_custom_order(
     presentation.is_sequential_day = AsyncMock(return_value=True)
     update = AsyncMock()
 
-    await _continue_sequential(
+    await continue_sequential(
         MagicMock(), AsyncMock(), presentation, user, form.day_date, services, update
     )
 
@@ -81,7 +82,7 @@ async def test_sequential_flow_reaches_default_card_after_required_answer(
     presentation.set_day_prompt = AsyncMock()
     update = AsyncMock()
 
-    await _continue_sequential(
+    await continue_sequential(
         MagicMock(), AsyncMock(), presentation, user, day.date, services, update
     )
 
@@ -136,3 +137,18 @@ def test_day_mode_button_switches_to_the_other_mode(user_factory, sequential) ->
     callback = DayModeCallback.unpack(buttons[0].callback_data or "")
     assert callback.sequential is not sequential
     assert ("карточку" if sequential else "последовательный") in buttons[0].text
+
+
+def test_day_router_registers_settings_and_answers_once() -> None:
+    assert [router.name for router in today_router.sub_routers] == [
+        "day_settings",
+        "day_answers",
+    ]
+    handlers = [
+        handler.callback.__name__
+        for router in today_router.sub_routers
+        for observer in (router.message, router.callback_query)
+        for handler in observer.handlers
+    ]
+    assert handlers.count("save_value") == 1
+    assert handlers.count("day_settings") == 3
