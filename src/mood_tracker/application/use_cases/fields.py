@@ -5,6 +5,7 @@ from mood_tracker.application.contracts.questionnaires import (
     AttachFieldToQuestionnaire,
     CreateField,
     DeleteQuestionnaireField,
+    GetConfigurableField,
     ListQuestionnaireFields,
     MoveQuestionnaireField,
     QuestionnaireFieldItem,
@@ -16,6 +17,7 @@ from mood_tracker.application.contracts.questionnaires import (
 from mood_tracker.application.ports import Clock, IdGenerator, UnitOfWork
 from mood_tracker.application.use_cases._loaders import (
     list_questionnaire_fields,
+    require_configurable_field,
     require_owned_field,
     require_questionnaire,
     require_user,
@@ -73,6 +75,19 @@ class CreateFieldUseCase:
         return await execute_write(self._uow, operation)
 
 
+class GetConfigurableFieldUseCase:
+    """Read an owned field attached to at least one questionnaire."""
+
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    async def execute(self, command: GetConfigurableField) -> Field:
+        async with self._uow:
+            return await require_configurable_field(
+                self._uow, command.user_id, command.field_id
+            )
+
+
 class RenameFieldUseCase:
     """Rename a user-owned field."""
 
@@ -83,7 +98,8 @@ class RenameFieldUseCase:
         """Persist a display-name change."""
 
         async def operation() -> Field:
-            field = await require_owned_field(
+            await self._uow.users.lock(command.user_id)
+            field = await require_configurable_field(
                 self._uow, command.user_id, command.field_id
             )
             field.rename(command.name)
@@ -103,7 +119,8 @@ class SetFieldDisplayUseCase:
         """Persist display-only configuration without making a new version."""
 
         async def operation() -> Field:
-            field = await require_owned_field(
+            await self._uow.users.lock(command.user_id)
+            field = await require_configurable_field(
                 self._uow, command.user_id, command.field_id
             )
             field.set_display_config(command.display_config)
@@ -128,7 +145,7 @@ class AddFieldVersionUseCase:
 
         async def operation() -> Field:
             await self._uow.users.lock(command.user_id)
-            field = await require_owned_field(
+            field = await require_configurable_field(
                 self._uow, command.user_id, command.field_id
             )
             version = FieldVersion(
@@ -151,7 +168,7 @@ class SetFieldDefaultUseCase:
     async def execute(self, command: SetFieldDefault) -> Field:
         async def operation() -> Field:
             await self._uow.users.lock(command.user_id)
-            field = await require_owned_field(
+            field = await require_configurable_field(
                 self._uow, command.user_id, command.field_id
             )
             if (
@@ -212,6 +229,7 @@ class DeleteQuestionnaireFieldUseCase:
 
     async def execute(self, command: DeleteQuestionnaireField) -> Field:
         async def operation() -> Field:
+            await self._uow.users.lock(command.user_id)
             field = await require_owned_field(
                 self._uow, command.user_id, command.field_id
             )
@@ -233,6 +251,7 @@ class SetQuestionnaireFieldEnabledUseCase:
 
     async def execute(self, command: SetQuestionnaireFieldEnabled) -> Field:
         async def operation() -> Field:
+            await self._uow.users.lock(command.user_id)
             field = await require_owned_field(
                 self._uow, command.user_id, command.field_id
             )

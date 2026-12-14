@@ -216,6 +216,7 @@ async def test_add_field_version_rejects_type_change(
     user = user_factory.build()
     field = field_factory.text(user_id=user.id)
     uow.fields.get = AsyncMock(return_value=field)
+    uow.fields.list_for_user = AsyncMock(return_value=[field])
 
     with pytest.raises(InvalidFieldVersion):
         await AddFieldVersionUseCase(uow, clock, id_generator).execute(

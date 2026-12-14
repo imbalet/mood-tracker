@@ -72,6 +72,7 @@ async def test_default_rejects_outdated_field_version(
     user = user_factory.build()
     field = field_factory.ordinal(user_id=user.id)
     uow.fields.get = AsyncMock(return_value=field)
+    uow.fields.list_for_user = AsyncMock(return_value=[field])
     with pytest.raises(InvalidFieldValue):
         await SetFieldDefaultUseCase(uow).execute(
             SetFieldDefault(user.id, field.id, FieldDefault(1), uuid7())

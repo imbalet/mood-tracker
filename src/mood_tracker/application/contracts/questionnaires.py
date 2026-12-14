@@ -21,6 +21,14 @@ class CreateField:
 
 
 @dataclass(frozen=True, slots=True)
+class GetConfigurableField:
+    """Read an owned field attached to a questionnaire."""
+
+    user_id: UUID
+    field_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class RenameField:
     """Rename one user-owned field."""
 

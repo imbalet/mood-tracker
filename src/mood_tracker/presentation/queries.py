@@ -2,10 +2,10 @@
 
 from uuid import UUID
 
-from mood_tracker.application.contracts.questionnaires import ListQuestionnaireFields
+from mood_tracker.application.contracts.questionnaires import GetConfigurableField
 from mood_tracker.application.contracts.users import GetUserByTelegramId
+from mood_tracker.application.errors import FieldNotFound
 from mood_tracker.domain.entities import Field, UserProfile
-from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.presentation.services import ApplicationServices
 
 
@@ -23,13 +23,9 @@ async def get_owned_field(
     profile: UserProfile, field_id: UUID, services: ApplicationServices
 ) -> Field | None:
     """Return a field only when it belongs to the supplied profile."""
-    return next(
-        (
-            item.field
-            for item in await services.list_questionnaire_fields().execute(
-                ListQuestionnaireFields(profile.id, QuestionnaireKind.DAY)
-            )
-            if item.field.id == field_id
-        ),
-        None,
-    )
+    try:
+        return await services.get_configurable_field().execute(
+            GetConfigurableField(profile.id, field_id)
+        )
+    except FieldNotFound:
+        return None

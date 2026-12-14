@@ -31,6 +31,19 @@ async def require_owned_field(uow: UnitOfWork, user_id: UUID, field_id: UUID) ->
     return field
 
 
+async def require_configurable_field(
+    uow: UnitOfWork, user_id: UUID, field_id: UUID
+) -> Field:
+    """Return an owned field attached to at least one questionnaire."""
+    field = await require_owned_field(uow, user_id, field_id)
+    for kind in (QuestionnaireKind.DAY, QuestionnaireKind.EVENT):
+        questionnaire = await uow.questionnaires.get(user_id, kind)
+        placement = questionnaire.fields.get(field_id) if questionnaire else None
+        if placement is not None and placement.deleted_at is None:
+            return field
+    raise FieldNotFound
+
+
 async def require_owned_day(uow: UnitOfWork, user_id: UUID, day_id: UUID) -> Day:
     """Return a day only when it belongs to an accessible user."""
     await require_user(uow, user_id)

@@ -42,6 +42,7 @@ from mood_tracker.application.use_cases.day_settings import (
     MoveDayQuestionUseCase,
     SetDayModeUseCase,
 )
+from mood_tracker.application.use_cases.fields import GetConfigurableFieldUseCase
 from mood_tracker.domain.reminder_policy import ReminderPolicy
 from mood_tracker.infrastructure.clock import SystemClock
 from mood_tracker.infrastructure.db.uow import SqlAlchemyUnitOfWork
@@ -73,6 +74,9 @@ class ApplicationServices:
     async def list_user_ids(self) -> list[UUID]:
         async with self._uow() as uow:
             return [user.id for user in await uow.users.list_all()]
+
+    def get_configurable_field(self) -> GetConfigurableFieldUseCase:
+        return GetConfigurableFieldUseCase(self._uow())
 
     def get_day(self) -> GetDayUseCase:
         return GetDayUseCase(self._uow(), SystemClock())
