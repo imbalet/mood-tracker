@@ -1,4 +1,4 @@
-"""Creation, renaming and semantic-version forms for diary fields."""
+"""Handlers for creating fields and semantic versions."""
 
 from uuid import UUID
 
@@ -9,7 +9,6 @@ from aiogram.types import Message
 from mood_tracker.application.contracts.questionnaires import (
     AddFieldVersion,
     CreateField,
-    RenameField,
 )
 from mood_tracker.application.errors import FieldNotFound
 from mood_tracker.domain.entities import (
@@ -39,7 +38,7 @@ from mood_tracker.presentation.handlers.fields.common import (
     show_input_error,
 )
 from mood_tracker.presentation.queries import get_owned_field, get_user_profile
-from mood_tracker.presentation.screens.fields import (
+from mood_tracker.presentation.screens.fields_input import (
     FieldNamePromptScreen,
     InvalidateScreen,
     OrdinalDraftScreen,
@@ -52,12 +51,10 @@ from mood_tracker.presentation.state import (
     CreateFieldNameData,
     CreateOrdinalData,
     FieldCreation,
-    FieldRename,
     FieldVersionChange,
     FieldVersionData,
     InvalidPresentationData,
     PresentationData,
-    RenameFieldData,
     VersionOrdinalData,
 )
 from mood_tracker.presentation.utils.callback_query import CallbackQueryWithMessage
@@ -79,21 +76,6 @@ async def start_create_field(
     await presentation_data.write(
         CreateFieldNameData(callback_data.type, callback_data.kind)
     )
-    await query.answer()
-    await update_main_message(FieldNamePromptScreen())
-
-
-@router.callback_query(FieldCallback.filter(F.action == FieldAction.RENAME))
-async def prompt_rename(
-    query: CallbackQueryWithMessage,
-    callback_data: FieldCallback,
-    state: FSMContext,
-    presentation_data: PresentationData,
-    update_main_message: UpdateMainMessage,
-) -> None:
-    """Collect a replacement display name."""
-    await state.set_state(FieldRename.waiting_name)
-    await presentation_data.write(RenameFieldData(callback_data.field_id))
     await query.answer()
     await update_main_message(FieldNamePromptScreen())
 
@@ -141,7 +123,7 @@ async def save_new_field_name(
     try:
         form = await presentation_data.require(CreateFieldNameData)
     except InvalidPresentationData:
-        await invalidate_form(state, presentation_data, message, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     if not (name := (message.text or "").strip()):
         await update_main_message(InvalidateScreen())
@@ -158,8 +140,6 @@ async def save_new_field_name(
         await state.set_state(None)
         await presentation_data.clear_flow()
         await render_fields(
-            message,
-            presentation_data,
             profile,
             services,
             update_main_message,
@@ -176,40 +156,6 @@ async def save_new_field_name(
         return
     await state.set_state(FieldCreation.waiting_ordinal_base)
     await update_main_message(OrdinalFirstOptionDisplayScreen())
-
-
-@router.message(FieldRename.waiting_name, F.text)
-async def save_renamed_field(
-    message: Message,
-    state: FSMContext,
-    presentation_data: PresentationData,
-    telegram_id: int,
-    services: ApplicationServices,
-    update_main_message: UpdateMainMessage,
-) -> None:
-    """Persist a replacement name for one owned field."""
-    try:
-        form = await presentation_data.require(RenameFieldData)
-    except InvalidPresentationData:
-        await invalidate_form(state, presentation_data, message, update_main_message)
-        return
-    if not (name := (message.text or "").strip()):
-        await update_main_message(InvalidateScreen())
-        return
-    profile = await get_user_profile(telegram_id, services)
-    if profile is None:
-        await invalidate_form(state, presentation_data, message, update_main_message)
-        return
-    try:
-        field = await services.rename_field().execute(
-            RenameField(profile.id, form.field_id, name)
-        )
-    except FieldNotFound, InvalidFieldVersion:
-        await invalidate_form(state, presentation_data, message, update_main_message)
-        return
-    await state.set_state(None)
-    await presentation_data.clear_flow()
-    await render_field(message, presentation_data, field, update_main_message)
 
 
 @router.message(FieldCreation.waiting_scale, F.text)
@@ -229,8 +175,6 @@ async def save_scale_config(
     except TypeError, ValueError, InvalidFieldVersion:
         # TODO: make screen
         await show_input_error(
-            presentation_data,
-            message,
             update_main_message,
             TEXTS[TextKey.INVALID_SCALE_INPUT],
             TEXTS[TextKey.SCALE_PROMPT],
@@ -242,7 +186,6 @@ async def save_scale_config(
         created = None
     if created is not None and created.field_type is FieldType.SCALE:
         await _finish_created_config(
-            message,
             state,
             presentation_data,
             telegram_id,
@@ -256,10 +199,9 @@ async def save_scale_config(
     try:
         version = await presentation_data.require(FieldVersionData)
     except InvalidPresentationData:
-        await invalidate_form(state, presentation_data, message, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     await _finish_version_config(
-        message,
         state,
         presentation_data,
         telegram_id,
@@ -292,14 +234,14 @@ async def choose_ordinal_base(
         try:
             version = await presentation_data.require(FieldVersionData)
         except InvalidPresentationData:
-            await invalidate_form(state, presentation_data, query, update_main_message)
+            await invalidate_form(state, presentation_data, update_main_message)
             return
         await state.set_state(FieldVersionChange.waiting_ordinal_label)
         await presentation_data.write(
             VersionOrdinalData(version.field_id, callback_data.value, ())
         )
     await query.answer()
-    await _render_ordinal_draft(query, presentation_data, update_main_message)
+    await _render_ordinal_draft(presentation_data, update_main_message)
 
 
 @router.message(FieldCreation.waiting_ordinal_label, F.text)
@@ -314,12 +256,11 @@ async def add_ordinal_label(
     try:
         draft = await _ordinal_draft(presentation_data)
     except InvalidPresentationData:
-        await invalidate_form(state, presentation_data, message, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     label = (message.text or "").strip()
     if not label or "\n" in label:
         await _render_ordinal_draft(
-            message,
             presentation_data,
             update_main_message,
             draft,
@@ -327,7 +268,7 @@ async def add_ordinal_label(
         )
         return
     await presentation_data.write(_with_labels(draft, (*draft.labels, label)))
-    await _render_ordinal_draft(message, presentation_data, update_main_message)
+    await _render_ordinal_draft(presentation_data, update_main_message)
 
 
 @router.callback_query(OrdinalDraftCallback.filter())
@@ -344,17 +285,17 @@ async def edit_ordinal_draft(
     try:
         draft = await _ordinal_draft(presentation_data)
     except InvalidPresentationData:
-        await invalidate_form(state, presentation_data, query, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     if callback_data.action is OrdinalDraftAction.REMOVE:
         await presentation_data.write(_with_labels(draft, draft.labels[:-1]))
         await query.answer()
-        await _render_ordinal_draft(query, presentation_data, update_main_message)
+        await _render_ordinal_draft(presentation_data, update_main_message)
         return
     if callback_data.action is OrdinalDraftAction.RESET:
         await presentation_data.write(_with_labels(draft, ()))
         await query.answer()
-        await _render_ordinal_draft(query, presentation_data, update_main_message)
+        await _render_ordinal_draft(presentation_data, update_main_message)
         return
     if len(draft.labels) < 2:
         await query.answer(TEXTS[TextKey.INVALID_FIELD_INPUT], show_alert=True)
@@ -368,7 +309,6 @@ async def edit_ordinal_draft(
     await query.answer()
     if isinstance(draft, CreateOrdinalData):
         await _finish_created_config(
-            query,
             state,
             presentation_data,
             telegram_id,
@@ -380,7 +320,6 @@ async def edit_ordinal_draft(
         )
     else:
         await _finish_version_config(
-            query,
             state,
             presentation_data,
             telegram_id,
@@ -392,7 +331,6 @@ async def edit_ordinal_draft(
 
 
 async def _finish_created_config(
-    event: Message | CallbackQueryWithMessage,
     state: FSMContext,
     presentation_data: PresentationData,
     telegram_id: int,
@@ -404,18 +342,15 @@ async def _finish_created_config(
 ) -> None:
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
-        await invalidate_form(state, presentation_data, event, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     await _create_field(profile, name, config, kind, services)
     await state.set_state(None)
     await presentation_data.clear_flow()
-    await render_fields(
-        event, presentation_data, profile, services, update_main_message, kind
-    )
+    await render_fields(profile, services, update_main_message, kind)
 
 
 async def _finish_version_config(
-    event: Message | CallbackQueryWithMessage,
     state: FSMContext,
     presentation_data: PresentationData,
     telegram_id: int,
@@ -426,7 +361,7 @@ async def _finish_version_config(
 ) -> None:
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
-        await invalidate_form(state, presentation_data, event, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     previous = await get_owned_field(profile, field_id, services)
     try:
@@ -434,7 +369,7 @@ async def _finish_version_config(
             AddFieldVersion(profile.id, field_id, config)
         )
     except FieldNotFound, InvalidFieldVersion:
-        await invalidate_form(state, presentation_data, event, update_main_message)
+        await invalidate_form(state, presentation_data, update_main_message)
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
@@ -445,9 +380,7 @@ async def _finish_version_config(
         and field.default is None
         else None
     )
-    await render_field(
-        event, presentation_data, field, update_main_message, notice=notice
-    )
+    await render_field(field, update_main_message, notice=notice)
 
 
 async def _create_field(
@@ -487,7 +420,6 @@ def _with_labels(
 
 
 async def _render_ordinal_draft(
-    event: Message | CallbackQueryWithMessage,
     presentation_data: PresentationData,
     update_main_message: UpdateMainMessage,
     draft: CreateOrdinalData | VersionOrdinalData | None = None,

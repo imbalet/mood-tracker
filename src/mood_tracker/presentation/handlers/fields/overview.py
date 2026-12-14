@@ -26,7 +26,7 @@ from mood_tracker.presentation.handlers.fields.common import (
     render_order,
 )
 from mood_tracker.presentation.queries import get_user_profile
-from mood_tracker.presentation.screens.fields import (
+from mood_tracker.presentation.screens.fields_input import (
     AddFieldFromAnotherScreen,
     ChooseFieldTypeScreen,
     FieldSettingsQuestionnaireSelectScreen,
@@ -74,8 +74,6 @@ async def select_questionnaire(
         return
     await state.set_state(None)
     await render_fields(
-        query,
-        presentation_data,
         profile,
         services,
         update_main_message,
@@ -164,8 +162,6 @@ async def attach_field(
     await presentation_data.clear_flow()
     await query.answer(TEXTS[TextKey.FIELD_CONFIG_SAVED])
     await render_fields(
-        query,
-        presentation_data,
         profile,
         services,
         update_main_message,
@@ -195,8 +191,6 @@ async def open_order_from_fields(
     await presentation_data.clear_flow()
     await query.answer()
     await render_order(
-        query,
-        presentation_data,
         tuple(item.field for item in items),
         None,
         update_main_message,
@@ -232,8 +226,6 @@ async def open_field(
     await presentation_data.clear_flow()
     await query.answer()
     await render_field(
-        query,
-        presentation_data,
         item.field,
         update_main_message,
         item.placement,

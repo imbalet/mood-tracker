@@ -3,32 +3,30 @@
 from uuid import UUID
 
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message
 
 from mood_tracker.application.contracts.questionnaires import ListQuestionnaireFields
 from mood_tracker.domain.entities import Field, UserProfile
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import QuestionnaireKind
-from mood_tracker.presentation.screens.fields import (
+from mood_tracker.presentation.screens.fields_cards import (
     FieldCardScreen,
     FieldListScreen,
-    FieldOrderScreen,
+    make_field_card_view,
+)
+from mood_tracker.presentation.screens.fields_input import (
     InputErrorScreen,
     InvalidateScreen,
-    PaletteScreen,
-    PaletteView,
-    make_field_card_view,
+)
+from mood_tracker.presentation.screens.fields_order import (
+    FieldOrderScreen,
     make_field_order_view,
 )
 from mood_tracker.presentation.services import ApplicationServices
 from mood_tracker.presentation.state import PresentationData
-from mood_tracker.presentation.utils.callback_query import CallbackQueryWithMessage
 from mood_tracker.presentation.utils.update_message import UpdateMainMessage
 
 
 async def render_fields(
-    event: Message | CallbackQueryWithMessage,
-    presentation_data: PresentationData,
     profile: UserProfile,
     services: ApplicationServices,
     update_main_message: UpdateMainMessage,
@@ -42,8 +40,6 @@ async def render_fields(
 
 
 async def render_field(
-    event: Message | CallbackQueryWithMessage,
-    presentation_data: PresentationData,
     field: Field,
     update_main_message: UpdateMainMessage,
     placement: QuestionnaireField | None = None,
@@ -57,8 +53,6 @@ async def render_field(
 
 
 async def render_order(
-    event: Message | CallbackQueryWithMessage,
-    presentation_data: PresentationData,
     fields: tuple[Field, ...],
     selected_id: UUID | None,
     update_main_message: UpdateMainMessage,
@@ -70,20 +64,7 @@ async def render_order(
     )
 
 
-async def render_palette(
-    event: Message | CallbackQueryWithMessage,
-    presentation_data: PresentationData,
-    view: PaletteView,
-    update_main_message: UpdateMainMessage,
-) -> None:
-    """Render the rich state-palette selector."""
-    # TODO: разобраться с прокидыванием view
-    await update_main_message(PaletteScreen(view))
-
-
 async def show_input_error(
-    presentation_data: PresentationData,
-    event: Message | CallbackQueryWithMessage,
     update_main_message: UpdateMainMessage,
     error: str,
     prompt: str,
@@ -96,7 +77,6 @@ async def show_input_error(
 async def invalidate_form(
     state: FSMContext,
     presentation_data: PresentationData,
-    event: Message | CallbackQueryWithMessage,
     update_main_message: UpdateMainMessage,
 ) -> None:
     """Clear corrupt FSM data and show a recoverable error."""

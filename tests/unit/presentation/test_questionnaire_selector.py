@@ -1,4 +1,4 @@
-from mood_tracker.presentation.screens.fields import (
+from mood_tracker.presentation.screens.fields_input import (
     FieldSettingsQuestionnaireSelectScreen,
 )
 

@@ -51,8 +51,6 @@ async def open_field_order(
     await presentation_data.clear_flow()
     await query.answer()
     await render_order(
-        query,
-        presentation_data,
         fields,
         callback_data.field_id,
         update_main_message,
@@ -112,8 +110,6 @@ async def move_field(
     await state.set_state(None)
     await presentation_data.clear_flow()
     await render_order(
-        query,
-        presentation_data,
         tuple(item.field for item in items),
         callback_data.field_id,
         update_main_message,

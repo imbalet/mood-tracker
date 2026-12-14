@@ -1,6 +1,8 @@
 from mood_tracker.domain.entities import FieldDisplayConfig, StatePalette
-from mood_tracker.presentation.screens.fields import PaletteScreen
-from mood_tracker.presentation.view_models import make_palette_view
+from mood_tracker.presentation.screens.fields_order import (
+    PaletteScreen,
+    make_palette_view,
+)
 
 
 def test_palette_screen_embeds_numbered_preview(field_factory) -> None:

@@ -13,12 +13,12 @@ from mood_tracker.presentation.callbacks.callbacks import (
     FieldCallback,
 )
 from mood_tracker.presentation.handlers.day_answers import complete_day
-from mood_tracker.presentation.handlers.fields.display import (
+from mood_tracker.presentation.handlers.fields.defaults import (
     change_default,
     choose_default_option,
     save_default,
 )
-from mood_tracker.presentation.screens.fields import DefaultOptionScreen
+from mood_tracker.presentation.screens.fields_input import DefaultOptionScreen
 from mood_tracker.presentation.state import FieldDefaultData
 
 
@@ -33,15 +33,15 @@ async def test_default_input_saves_valid_number(user_factory, field_factory) -> 
     services.set_field_default.return_value.execute = AsyncMock(return_value=field)
     with (
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_user_profile",
+            "mood_tracker.presentation.handlers.fields.defaults.get_user_profile",
             AsyncMock(return_value=profile),
         ),
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_owned_field",
+            "mood_tracker.presentation.handlers.fields.defaults.get_owned_field",
             AsyncMock(return_value=field),
         ),
         patch(
-            "mood_tracker.presentation.handlers.fields.display._render_default_field",
+            "mood_tracker.presentation.handlers.fields.defaults._render_default_field",
             AsyncMock(),
         ),
     ):
@@ -81,11 +81,11 @@ async def test_ordinal_default_opens_option_buttons(
     )
     with (
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_user_profile",
+            "mood_tracker.presentation.handlers.fields.defaults.get_user_profile",
             AsyncMock(return_value=profile),
         ),
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_owned_field",
+            "mood_tracker.presentation.handlers.fields.defaults.get_owned_field",
             AsyncMock(return_value=field),
         ),
     ):
@@ -114,15 +114,15 @@ async def test_default_option_saves_chosen_value(user_factory, field_factory) ->
     services.set_field_default.return_value.execute = AsyncMock(return_value=field)
     with (
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_user_profile",
+            "mood_tracker.presentation.handlers.fields.defaults.get_user_profile",
             AsyncMock(return_value=profile),
         ),
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_owned_field",
+            "mood_tracker.presentation.handlers.fields.defaults.get_owned_field",
             AsyncMock(return_value=field),
         ),
         patch(
-            "mood_tracker.presentation.handlers.fields.display._render_default_field",
+            "mood_tracker.presentation.handlers.fields.defaults._render_default_field",
             AsyncMock(),
         ),
     ):
@@ -156,11 +156,11 @@ async def test_default_option_rejects_stale_version(
     services = Mock()
     with (
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_user_profile",
+            "mood_tracker.presentation.handlers.fields.defaults.get_user_profile",
             AsyncMock(return_value=profile),
         ),
         patch(
-            "mood_tracker.presentation.handlers.fields.display.get_owned_field",
+            "mood_tracker.presentation.handlers.fields.defaults.get_owned_field",
             AsyncMock(return_value=field),
         ),
     ):

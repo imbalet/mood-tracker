@@ -1,13 +1,13 @@
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import QuestionnaireFieldRole, QuestionnaireKind
-from mood_tracker.presentation.screens.fields import (
+from mood_tracker.presentation.screens.fields_cards import (
     FieldCardScreen,
     FieldListScreen,
-    FieldOrderScreen,
-)
-from mood_tracker.presentation.view_models import (
     make_field_card_view,
+)
+from mood_tracker.presentation.screens.fields_order import (
+    FieldOrderScreen,
     make_field_order_view,
 )
 
@@ -115,3 +115,11 @@ def test_first_ordered_field_has_no_up_button(field_factory) -> None:
 
     assert "↑ Выше" not in texts
     assert "↓ Ниже" in texts
+
+
+def test_ordinal_card_renders_numeric_values(field_factory) -> None:
+    field = field_factory.ordinal()
+    screen = FieldCardScreen(make_field_card_view(field)).render()
+    assert isinstance(screen.content, str)
+    assert "0: Нет" in screen.content
+    assert "1: Немного" in screen.content
