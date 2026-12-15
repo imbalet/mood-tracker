@@ -11,7 +11,11 @@ from mood_tracker.domain.entities.field import (
 )
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import FieldType, QuestionnaireFieldRole
-from mood_tracker.domain.errors import CoreFieldViolation, InvalidFieldVersion
+from mood_tracker.domain.errors import (
+    CoreFieldViolation,
+    InvalidFieldValue,
+    InvalidFieldVersion,
+)
 from tests.factories import FieldFactory
 
 
@@ -77,3 +81,21 @@ def test_event_description_cannot_be_hidden(field_factory: FieldFactory) -> None
 
     with pytest.raises(CoreFieldViolation):
         placement.set_enabled(False)
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        ScaleConfig(0, 4),
+        OrdinalConfig(tuple(OrdinalOption(i, str(i)) for i in range(5))),
+    ],
+)
+def test_numeric_config_normalization_boundaries(
+    config: ScaleConfig | OrdinalConfig,
+) -> None:
+    assert config.validate_value(0) == 0.0
+    assert config.validate_value(2) == 0.5
+    assert config.validate_value(4) == 1.0
+    for value in (-1, 5, True, "2"):
+        with pytest.raises(InvalidFieldValue):
+            config.validate_value(value)

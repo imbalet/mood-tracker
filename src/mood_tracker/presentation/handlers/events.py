@@ -22,7 +22,7 @@ from mood_tracker.application.contracts.events import (
 from mood_tracker.application.contracts.questionnaires import ListQuestionnaireFields
 from mood_tracker.application.errors import FieldNotFound
 from mood_tracker.application.ports import Clock
-from mood_tracker.domain.entities import Field, OrdinalConfig, ScaleConfig, UserProfile
+from mood_tracker.domain.entities import OrdinalConfig, ScaleConfig, UserProfile
 from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
 from mood_tracker.presentation.callbacks.callbacks import (
@@ -84,8 +84,6 @@ async def capture_event(
             await update_main_message(TEXTS[TextKey.EVENT_NOT_SAVED])
             return
         await _render_event(
-            message,
-            presentation_data,
             profile,
             created.id,
             services,
@@ -155,7 +153,6 @@ async def continue_event(
         await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
         return
     await _prompt_next(
-        query,
         state,
         presentation_data,
         profile,
@@ -179,8 +176,6 @@ async def open_event(
         await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
         return
     await _render_event(
-        query,
-        presentation_data,
         profile,
         callback_data.event_id,
         services,
@@ -267,7 +262,6 @@ async def choose_time(
         return
     current_time = clock.now().astimezone(ZoneInfo(profile.timezone.name)).time()
     await _create_and_prompt(
-        query,
         state,
         presentation_data,
         profile,
@@ -307,8 +301,6 @@ async def enter_time(
             ChangeEventTime(profile.id, data.event_id, changed_at)
         )
         await _render_event(
-            message,
-            presentation_data,
             profile,
             data.event_id,
             services,
@@ -316,7 +308,6 @@ async def enter_time(
         )
         return
     await _create_and_prompt(
-        message,
         state,
         presentation_data,
         profile,
@@ -328,7 +319,6 @@ async def enter_time(
 
 
 async def _create_and_prompt(
-    event: EventSource,
     state: FSMContext,
     presentation_data: PresentationData,
     profile: UserProfile,
@@ -344,7 +334,6 @@ async def _create_and_prompt(
         CreateEvent(profile.id, occurred_at, profile.timezone)
     )
     await _prompt_next(
-        event,
         state,
         presentation_data,
         profile,
@@ -355,7 +344,6 @@ async def _create_and_prompt(
 
 
 async def _prompt_next(
-    event: EventSource,
     state: FSMContext,
     presentation_data: PresentationData,
     profile: UserProfile,
@@ -386,8 +374,6 @@ async def _prompt_next(
         except IncompleteDay:
             # This can only happen after a questionnaire changes mid-flow.
             await _render_event(
-                event,
-                presentation_data,
                 profile,
                 event_id,
                 services,
@@ -399,8 +385,6 @@ async def _prompt_next(
             await update_main_message(EventEmptyScreen())
             return
         await _render_event(
-            event,
-            presentation_data,
             profile,
             event_id,
             services,
@@ -452,7 +436,6 @@ async def save_value(
         await query.answer(TEXTS[TextKey.FIELD_VALUE_UNAVAILABLE], show_alert=True)
         return
     await _prompt_next(
-        query,
         state,
         presentation_data,
         profile,
@@ -479,7 +462,6 @@ async def skip_value(
         SkipEventField(profile.id, callback_data.event_id, callback_data.field_id)
     )
     await _prompt_next(
-        query,
         state,
         presentation_data,
         profile,
@@ -511,8 +493,6 @@ async def save_text(
             await update_main_message(NonEmptyTextRequiredScreen())
             return
         await _render_event(
-            message,
-            presentation_data,
             profile,
             created.id,
             services,
@@ -529,7 +509,6 @@ async def save_text(
         await update_main_message(NonEmptyTextRequiredScreen())
         return
     await _prompt_next(
-        message,
         state,
         presentation_data,
         profile,
@@ -541,8 +520,6 @@ async def save_text(
 
 
 async def _render_event(
-    event: EventSource,
-    presentation_data: PresentationData,
     profile: UserProfile,
     event_id: UUID,
     services: ApplicationServices,
@@ -571,18 +548,3 @@ async def _render_event(
 
 def _parse_day(value: str) -> date:
     return date(int(value[:4]), int(value[4:6]), int(value[6:]))
-
-
-def _render_value(field: Field, value: int | str, version_id: UUID) -> str:
-    version = field.get_version(version_id)
-    if version is None:
-        return str(value)
-    config = version.config
-    if isinstance(config, OrdinalConfig) and isinstance(value, int):
-        return next(
-            (option.label for option in config.options if option.value == value),
-            str(value),
-        )
-    if isinstance(config, ScaleConfig):
-        return f"{value}/{config.maximum}"
-    return str(value)

@@ -45,7 +45,7 @@ async def test_resume_asks_first_unanswered_field_in_custom_order(
     update = AsyncMock()
 
     await continue_sequential(
-        MagicMock(), AsyncMock(), presentation, user, form.day_date, services, update
+        AsyncMock(), presentation, user, form.day_date, services, update
     )
 
     screen = update.await_args.args[0]
@@ -83,7 +83,7 @@ async def test_sequential_flow_reaches_default_card_after_required_answer(
     update = AsyncMock()
 
     await continue_sequential(
-        MagicMock(), AsyncMock(), presentation, user, day.date, services, update
+        AsyncMock(), presentation, user, day.date, services, update
     )
 
     screen = update.await_args.args[0]

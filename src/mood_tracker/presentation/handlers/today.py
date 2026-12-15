@@ -68,7 +68,6 @@ async def open_today_from_menu(
     await presentation_data.set_sequential_day(sequential)
     if sequential:
         await continue_sequential(
-            event,
             state,
             presentation_data,
             profile,
@@ -79,7 +78,6 @@ async def open_today_from_menu(
         )
         return
     await render_day(
-        event,
         presentation_data,
         profile,
         form.day_date,
@@ -106,7 +104,6 @@ async def open_day_card(
     await presentation_data.clear_flow()
     await presentation_data.set_sequential_day(False)
     await render_after_answer(
-        query,
         state,
         presentation_data,
         profile,
@@ -134,7 +131,6 @@ async def return_day_context(
         field = next((field for field in form.fields if field.id == field_id), None)
         if field is not None:
             await prompt_field(
-                query,
                 state,
                 presentation_data,
                 form,
@@ -144,7 +140,6 @@ async def return_day_context(
             )
             return
     await render_day(
-        query,
         presentation_data,
         profile,
         day_date,
@@ -174,7 +169,6 @@ async def edit_value(
         return
     await query.answer()
     await prompt_field(
-        query,
         state,
         presentation_data,
         form,

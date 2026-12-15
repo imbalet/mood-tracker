@@ -4,7 +4,6 @@ from datetime import date, datetime
 from uuid import UUID
 
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message
 
 from mood_tracker.application.contracts.diary import (
     DayForm,
@@ -33,12 +32,10 @@ from mood_tracker.presentation.state import (
     DiaryTextData,
     PresentationData,
 )
-from mood_tracker.presentation.utils.callback_query import CallbackQueryWithMessage
 from mood_tracker.presentation.utils.update_message import UpdateMainMessage
 
 
 async def render_after_answer(
-    event: Message | CallbackQueryWithMessage,
     state: FSMContext,
     presentation_data: PresentationData,
     profile: UserProfile,
@@ -54,7 +51,6 @@ async def render_after_answer(
         and day_date == profile.timezone.local_date_at(instant)
     ):
         await continue_sequential(
-            event,
             state,
             presentation_data,
             profile,
@@ -65,7 +61,6 @@ async def render_after_answer(
         )
     else:
         await render_day(
-            event,
             presentation_data,
             profile,
             day_date,
@@ -76,7 +71,6 @@ async def render_after_answer(
 
 
 async def continue_sequential(
-    event: Message | CallbackQueryWithMessage,
     state: FSMContext,
     presentation_data: PresentationData,
     profile: UserProfile,
@@ -94,7 +88,6 @@ async def continue_sequential(
     else:
         if form.next_field is not None:
             await prompt_field(
-                event,
                 state,
                 presentation_data,
                 form,
@@ -105,7 +98,6 @@ async def continue_sequential(
             )
             return
     await render_day(
-        event,
         presentation_data,
         profile,
         day_date,
@@ -117,7 +109,6 @@ async def continue_sequential(
 
 
 async def render_day(
-    event: Message | CallbackQueryWithMessage,
     presentation_data: PresentationData,
     profile: UserProfile,
     day_date: date,
@@ -138,7 +129,6 @@ async def render_day(
 
 
 async def prompt_field(
-    event: Message | CallbackQueryWithMessage,
     state: FSMContext,
     presentation_data: PresentationData,
     form: DayForm,

@@ -73,7 +73,6 @@ async def save_value(
         )
     else:
         await render_after_answer(
-            query,
             state,
             presentation_data,
             profile,
@@ -106,7 +105,7 @@ async def skip_text(
     await state.set_state(None)
     await presentation_data.clear_flow()
     await render_day(
-        query, presentation_data, profile, day_date, services, update_main_message
+        presentation_data, profile, day_date, services, update_main_message
     )
 
 
@@ -129,7 +128,7 @@ async def complete_day(
     await state.set_state(None)
     await presentation_data.clear_flow()
     await render_day(
-        query, presentation_data, profile, day_date, services, update_main_message
+        presentation_data, profile, day_date, services, update_main_message
     )
 
 
@@ -154,7 +153,7 @@ async def clear_day_text(
     await state.set_state(None)
     await presentation_data.clear_flow()
     await render_day(
-        query, presentation_data, profile, day_date, services, update_main_message
+        presentation_data, profile, day_date, services, update_main_message
     )
 
 
@@ -189,7 +188,6 @@ async def confirm_reference(
     await query.answer()
     now = clock.now()
     await render_after_answer(
-        query,
         state,
         presentation_data,
         profile,
@@ -238,7 +236,6 @@ async def save_text(
     await state.set_state(None)
     await presentation_data.clear_flow()
     await render_after_answer(
-        message,
         state,
         presentation_data,
         profile,

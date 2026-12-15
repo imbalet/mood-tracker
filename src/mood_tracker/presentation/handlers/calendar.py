@@ -104,7 +104,7 @@ async def browse_dates(
             return
         await presentation_data.set_sequential_day(False)
         await render_day(
-            query, presentation_data, profile, target, services, update_main_message
+            presentation_data, profile, target, services, update_main_message
         )
         return
     month = _navigation_month(callback_data.act, target, today)

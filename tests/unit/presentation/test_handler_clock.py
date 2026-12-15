@@ -99,5 +99,5 @@ async def test_event_now_uses_injected_clock():
             clock,
             AsyncMock(),
         )
-    assert create.await_args.args[5] == time(0, 15)
+    assert create.await_args.args[4] == time(0, 15)
     clock.now.assert_called_once()
