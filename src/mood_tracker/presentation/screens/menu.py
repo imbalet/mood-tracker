@@ -3,18 +3,18 @@ from typing import ClassVar, override
 
 from aiogram.types import InlineKeyboardMarkup
 
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.navigation import (
     MenuCallback,
     MenuSection,
 )
-from mood_tracker.presentation.constants import TEXTS, TextKey
+from mood_tracker.presentation.constants import TextKey
 from mood_tracker.presentation.screens.screen import Screen
 
 
 @dataclass
 class MainMenuScreen(Screen):
     KEYBOARD_ROW_WIDTH: ClassVar[int] = 1
-    text: ClassVar[str | None] = TEXTS[TextKey.MENU_TITLE]
+    text: ClassVar[str | TextKey | None] = TextKey.MENU_TITLE
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:

@@ -9,9 +9,11 @@ from aiogram.types import InlineKeyboardMarkup
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.application.use_cases.day_settings import ordered_questions
 from mood_tracker.domain.entities import UserProfile
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.day import (
     DayModeCallback,
     DayQuestionMoveCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
     MenuCallback,
     MenuSection,
 )

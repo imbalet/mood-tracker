@@ -21,7 +21,10 @@ from aiogram.types import (
 from mood_tracker.application.ports import NotificationResult
 from mood_tracker.application.ports.notifications import NotificationRateLimited
 from mood_tracker.domain.entities import UserProfile
-from mood_tracker.presentation.callbacks.callbacks import MenuCallback, MenuSection
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
+)
 
 logger = logging.getLogger(__name__)
 

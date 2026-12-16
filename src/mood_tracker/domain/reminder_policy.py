@@ -3,8 +3,6 @@ from datetime import date, datetime, time, timedelta
 
 from mood_tracker.domain.entities import NotificationSettings
 
-# TODO: посмотреть слоп
-
 
 @dataclass(frozen=True)
 class ReminderDecision:

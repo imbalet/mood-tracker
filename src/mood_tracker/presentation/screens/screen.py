@@ -24,8 +24,7 @@ class ScreenResult:
 class Screen:
     KEYBOARD_ROW_WIDTH: ClassVar[int] = 2
 
-    # TODO: сделать еще и TextKey
-    text: ClassVar[str | None] = None
+    text: ClassVar[str | TextKey | None] = None
 
     notice: str | TextKey | None = None
 
@@ -37,7 +36,7 @@ class Screen:
     def _text(self) -> ScreenContent:
         if self.text is None:
             raise NotImplementedError("Screen text is not defined")
-        return self.text
+        return TEXTS[self.text] if isinstance(self.text, TextKey) else self.text
 
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
         return None

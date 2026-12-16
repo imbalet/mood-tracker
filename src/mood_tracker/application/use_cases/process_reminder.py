@@ -1,7 +1,5 @@
 """Evaluate and deliver one user's daily reminder."""
 
-# TODO: посмотреть слоп
-
 from datetime import timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo

@@ -12,7 +12,7 @@ from aiogram_calendar.schemas import SimpleCalAct, SimpleCalendarCallback
 
 from mood_tracker.application.contracts.calendar import GetMonthCalendar
 from mood_tracker.application.ports import Clock
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.navigation import (
     CalendarImageAction,
     CalendarImageCallback,
     MenuCallback,

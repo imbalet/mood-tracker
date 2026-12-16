@@ -2,7 +2,10 @@ from datetime import date
 
 from aiogram.types import BufferedInputFile, InputRichMessage
 
-from mood_tracker.presentation.callbacks.callbacks import MenuCallback, MenuSection
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
+)
 from mood_tracker.presentation.screens.calendar import CalendarImageScreen
 
 

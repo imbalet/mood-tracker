@@ -70,7 +70,6 @@ async def show_input_error(
     prompt: str,
 ) -> None:
     """Keep an input flow open while explaining a validation failure."""
-    # TODO: убрать, вынести в хендлеры
     await update_main_message(InputErrorScreen(error=error, prompt=prompt))
 
 

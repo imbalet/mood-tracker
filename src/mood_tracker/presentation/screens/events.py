@@ -15,18 +15,22 @@ from mood_tracker.domain.entities import (
     OrdinalConfig,
     ScaleConfig,
     TextConfig,
-    UserProfile,
 )
 from mood_tracker.domain.enums import EventStatus
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.domain.value_objects import UserTimezone
+from mood_tracker.presentation.callbacks.day import (
+    ReturnDayContextCallback,
+)
+from mood_tracker.presentation.callbacks.events import (
     EventAction,
     EventCallback,
     EventTimeCallback,
     EventValueCallback,
+    SkipEventFieldCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
     MenuCallback,
     MenuSection,
-    ReturnDayContextCallback,
-    SkipEventFieldCallback,
 )
 from mood_tracker.presentation.constants.text import TEXTS, TextKey
 from mood_tracker.presentation.screens.screen import Screen, ScreenContent
@@ -34,7 +38,7 @@ from mood_tracker.presentation.screens.screen import Screen, ScreenContent
 
 @dataclass
 class ChooseEventCompleteScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.HOW_TO_CREATE_EVENT]
+    text: ClassVar[str | TextKey | None] = TextKey.HOW_TO_CREATE_EVENT
     date: date
 
     @override
@@ -55,32 +59,32 @@ class ChooseEventCompleteScreen(Screen):
 
 @dataclass
 class SendTextScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.SEND_EVENT_TEXT]
+    text: ClassVar[str | TextKey | None] = TextKey.SEND_EVENT_TEXT
 
 
 @dataclass
 class ChangeTimeScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.SEND_NEW_TIME]
+    text: ClassVar[str | TextKey | None] = TextKey.SEND_NEW_TIME
 
 
 @dataclass
 class SetTimeScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.SEND_NEW_TIME]
+    text: ClassVar[str | TextKey | None] = TextKey.SEND_NEW_TIME
 
 
 @dataclass
 class InvalidTimeScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.INVALID_TIME_FORMAT]
+    text: ClassVar[str | TextKey | None] = TextKey.INVALID_TIME_FORMAT
 
 
 @dataclass
 class NonEmptyTextRequiredScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.EMPTY_TEXT_ENTERED]
+    text: ClassVar[str | TextKey | None] = TextKey.EMPTY_TEXT_ENTERED
 
 
 @dataclass
 class EventEmptyScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.EVENT_NOT_CREATED]
+    text: ClassVar[str | TextKey | None] = TextKey.EVENT_NOT_CREATED
 
 
 @dataclass
@@ -133,7 +137,7 @@ class PromptValueScreen(Screen):
         elif isinstance(config, OrdinalConfig):
             choices = ((option.value, option.label) for option in config.options)
         else:
-            raise TypeError  # TODO: fix
+            raise TypeError(f"Unsupported event choice config: {type(config).__name__}")
         for value, label in choices:
             self._kbuilder.row(
                 (
@@ -158,7 +162,7 @@ class PromptValueScreen(Screen):
 
 @dataclass
 class DeleteEventConfirmScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.DELETE_EVENT_CONFIRMATION]
+    text: ClassVar[str | TextKey | None] = TextKey.DELETE_EVENT_CONFIRMATION
     event_id: UUID
 
     @override
@@ -175,14 +179,13 @@ class DeleteEventConfirmScreen(Screen):
 
 @dataclass
 class AskTimeScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.WHEN_EVENT_OCCURRED]
+    text: ClassVar[str | TextKey | None] = TextKey.WHEN_EVENT_OCCURRED
     allow_now: bool
     day_date: date
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
         if self.allow_now:
-            # TODO: отрефакторить этот колбек, убрать там day_date для сегодня
             self._kbuilder.row(
                 (
                     TextKey.EVENT_NOW_TIME,
@@ -200,32 +203,29 @@ class AskTimeScreen(Screen):
 
 @dataclass
 class EventScreen(Screen):
-    # TODO: rename
-    local: datetime
-    current: Event
+    local_occurred_at: datetime
+    event: Event
     items: tuple[QuestionnaireFieldItem, ...]
-    profile: UserProfile
+    timezone: UserTimezone
     return_day: str | None = None
-
-    # TODO: pass timezone, not a profile
 
     @override
     def _text(self) -> ScreenContent:
         lines = [
             "<b>Событие</b>",
             (
-                f"{self.local:%d.%m.%Y %H:%M}"
+                f"{self.local_occurred_at:%d.%m.%Y %H:%M}"
                 + (
-                    f" ({self.current.occurred_timezone.name})"
-                    if self.current.occurred_timezone != self.profile.timezone
+                    f" ({self.event.occurred_timezone.name})"
+                    if self.event.occurred_timezone != self.timezone
                     else ""
                 )
             ),
-            f"Статус: {'черновик' if self.current.status is EventStatus.DRAFT else 'завершено'}",  # noqa: E501
+            f"Статус: {'черновик' if self.event.status is EventStatus.DRAFT else 'завершено'}",  # noqa: E501
         ]
         for item in self.items:
-            value = self.current.response.answers.get(item.field.id)
-            progress = self.current.response.progress.get(item.field.id)
+            value = self.event.response.answers.get(item.field.id)
+            progress = self.event.response.progress.get(item.field.id)
             if value is not None:
                 rendered = self._render_value(
                     item.field, value.value, value.field_version_id
@@ -240,23 +240,21 @@ class EventScreen(Screen):
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
-        if self.current.status is EventStatus.DRAFT:
+        if self.event.status is EventStatus.DRAFT:
             self._kbuilder.row(
                 (
                     TextKey.EVENT_CONTINUE,
-                    EventCallback(
-                        action=EventAction.CONTINUE, event_id=self.current.id
-                    ),
+                    EventCallback(action=EventAction.CONTINUE, event_id=self.event.id),
                 )
             )
         self._kbuilder.row(
             (
                 TextKey.EVENT_CHANGE_TIME,
-                EventCallback(action=EventAction.CHANGE_TIME, event_id=self.current.id),
+                EventCallback(action=EventAction.CHANGE_TIME, event_id=self.event.id),
             ),
             (
                 TextKey.DELETE,
-                EventCallback(action=EventAction.DELETE, event_id=self.current.id),
+                EventCallback(action=EventAction.DELETE, event_id=self.event.id),
             ),
         )
         if self.return_day:

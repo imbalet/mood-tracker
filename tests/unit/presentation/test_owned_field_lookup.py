@@ -7,7 +7,10 @@ from mood_tracker.application.contracts.questionnaires import (
 )
 from mood_tracker.domain.entities import FieldDefault, ScaleConfig
 from mood_tracker.domain.enums import QuestionnaireKind
-from mood_tracker.presentation.callbacks.callbacks import FieldAction, FieldCallback
+from mood_tracker.presentation.callbacks.fields import (
+    FieldAction,
+    FieldCallback,
+)
 from mood_tracker.presentation.handlers.fields.defaults import change_default
 from mood_tracker.presentation.handlers.fields.display import save_emoji
 from mood_tracker.presentation.handlers.fields.form import _finish_version_config

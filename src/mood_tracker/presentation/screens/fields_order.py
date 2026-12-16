@@ -22,14 +22,16 @@ from mood_tracker.domain.enums import (
     QuestionnaireFieldRole,
     QuestionnaireKind,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     FieldAction,
     FieldCallback,
     FieldMoveCallback,
-    MenuCallback,
-    MenuSection,
     PaletteCallback,
     PalettePreset,
+)
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
 )
 from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.rendering.palette_preview import render_palette_preview
@@ -79,7 +81,7 @@ def make_field_order_view(
 
 @dataclass
 class FieldOrderScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.FIELD_ORDER_TITLE]
+    text: ClassVar[str | TextKey | None] = TextKey.FIELD_ORDER_TITLE
 
     view: FieldOrderView
 

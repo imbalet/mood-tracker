@@ -10,9 +10,8 @@ from mood_tracker.application.contracts.users import (
     GetUserByTelegramId,
     SetReminderSettings,
 )
+from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.services import ApplicationServices
-
-# TODO: посмотреть слоп
 
 router = Router(name="reminders")
 
@@ -26,12 +25,12 @@ async def reminders(
         GetUserByTelegramId(telegram_id)
     )
     if profile is None:
-        await message.answer("Сначала открой бота командой /start.")
+        await message.answer(TEXTS[TextKey.REMINDERS_START])
         return
 
     args = (message.text or "").split()[1:]
     if not args or args[0].lower() not in {"on", "off"}:
-        await message.answer("Использование: /reminders on 20:00 или /reminders off")
+        await message.answer(TEXTS[TextKey.REMINDERS_USAGE])
         return
     enabled = args[0].lower() == "on"
     reminder_time = time(20)
@@ -39,7 +38,7 @@ async def reminders(
         try:
             reminder_time = time.fromisoformat(args[1])
         except ValueError:
-            await message.answer("Время укажи в формате ЧЧ:ММ, например 20:00.")
+            await message.answer(TEXTS[TextKey.REMINDERS_INVALID_TIME])
             return
 
     await services.set_reminder_settings().execute(
@@ -53,8 +52,9 @@ async def reminders(
     )
     if enabled:
         await message.answer(
-            f"Напоминания включены. Каждый день в {reminder_time:%H:%M} "
-            f"({profile.timezone.name})."
+            TEXTS[TextKey.REMINDERS_ENABLED].format(
+                time=f"{reminder_time:%H:%M}", timezone=profile.timezone.name
+            )
         )
     else:
-        await message.answer("Напоминания выключены.")
+        await message.answer(TEXTS[TextKey.REMINDERS_DISABLED])

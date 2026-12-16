@@ -6,8 +6,6 @@ import sqlalchemy as sa
 
 from alembic import op
 
-# TODO: посмотреть слоп
-
 revision: str = "c4f3e8b2a1d7"
 down_revision: str | Sequence[str] | None = "a80c5915a5e3"
 branch_labels: str | Sequence[str] | None = None

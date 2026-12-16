@@ -36,7 +36,6 @@ class QuestionnaireField:
         if self.sort_order < 0:
             msg = "Questionnaire field sort order cannot be negative"
             raise InvalidFieldVersion(msg)
-        # TODO: maybe refactor
         if self.role is QuestionnaireFieldRole.DAY_STATE and (
             not self.is_enabled or self.deleted_at is not None
         ):

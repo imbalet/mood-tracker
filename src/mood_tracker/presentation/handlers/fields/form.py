@@ -22,7 +22,7 @@ from mood_tracker.domain.entities import (
 )
 from mood_tracker.domain.enums import FieldType, QuestionnaireKind
 from mood_tracker.domain.errors import InvalidFieldVersion
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     FieldAction,
     FieldCallback,
     FieldCreateCallback,
@@ -130,7 +130,6 @@ async def save_new_field_name(
         return
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
-        # TODO: move
         await state.set_state(None)
         await presentation_data.clear_flow()
         await update_main_message(TEXTS[TextKey.START_FIRST])
@@ -149,7 +148,6 @@ async def save_new_field_name(
     await presentation_data.write(
         CreateFieldConfigData(form.field_type, name, form.kind_value)
     )
-    # TODO: посмотреть зачем дублирование
     if form.field_type is FieldType.SCALE:
         await state.set_state(FieldCreation.waiting_scale)
         await update_main_message(ScaleBoundariesScreen())
@@ -173,7 +171,6 @@ async def save_scale_config(
         minimum, maximum = (int(value) for value in (message.text or "").split())
         config = ScaleConfig(minimum, maximum)
     except TypeError, ValueError, InvalidFieldVersion:
-        # TODO: make screen
         await show_input_error(
             update_main_message,
             TEXTS[TextKey.INVALID_SCALE_INPUT],

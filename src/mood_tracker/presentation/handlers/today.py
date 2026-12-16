@@ -12,12 +12,14 @@ from mood_tracker.application.ports import Clock
 from mood_tracker.domain.enums import (
     DayStatus,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.day import (
     EditDayValueCallback,
-    MenuCallback,
-    MenuSection,
     OpenDayCallback,
     ReturnDayContextCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
 )
 from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.handlers.day_answers import router as answers_router
@@ -52,7 +54,6 @@ async def open_today_from_menu(
     clock: Clock,
     update_main_message: UpdateMainMessage,
 ) -> None:
-    # TODO: maybe move user profile check to middleware
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
         await update_main_message(TEXTS[TextKey.START_FIRST])

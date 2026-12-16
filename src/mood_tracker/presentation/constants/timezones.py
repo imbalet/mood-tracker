@@ -1,4 +1,5 @@
-# TODO: comment
+"""Timezones offered as quick choices during onboarding."""
+
 TIMEZONES = {
     "Kaliningrad": "Europe/Kaliningrad",
     "Moscow": "Europe/Moscow",

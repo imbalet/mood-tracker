@@ -21,7 +21,7 @@ from mood_tracker.domain.enums import (
     FieldType,
     QuestionnaireKind,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     AttachFieldCallback,
     DefaultOptionCallback,
     FieldAction,
@@ -29,11 +29,13 @@ from mood_tracker.presentation.callbacks.callbacks import (
     FieldCreateCallback,
     FieldsListAction,
     FieldsListCallback,
-    MenuCallback,
-    MenuSection,
     OrdinalBaseCallback,
     OrdinalDraftAction,
     OrdinalDraftCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
 )
 from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.screens.screen import Screen, ScreenContent
@@ -42,7 +44,7 @@ from mood_tracker.presentation.state.data import CreateOrdinalData, VersionOrdin
 
 @dataclass
 class InvalidateScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.INVALID_FIELD_INPUT]
+    text: ClassVar[str | TextKey | None] = TextKey.INVALID_FIELD_INPUT
 
 
 @dataclass
@@ -57,12 +59,12 @@ class InputErrorScreen(Screen):
 
 @dataclass
 class PromptEmojiScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.EMOJI_PROMPT]
+    text: ClassVar[str | TextKey | None] = TextKey.EMOJI_PROMPT
 
 
 @dataclass
 class DeleteConfirmationScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.FIELD_DELETE_PROMPT]
+    text: ClassVar[str | TextKey | None] = TextKey.FIELD_DELETE_PROMPT
 
     field_id: UUID
     kind: QuestionnaireKind
@@ -93,17 +95,17 @@ class DeleteConfirmationScreen(Screen):
 
 @dataclass
 class FieldNamePromptScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.FIELD_NAME_PROMPT]
+    text: ClassVar[str | TextKey | None] = TextKey.FIELD_NAME_PROMPT
 
 
 @dataclass
 class ScaleBoundariesScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.SCALE_PROMPT]
+    text: ClassVar[str | TextKey | None] = TextKey.SCALE_PROMPT
 
 
 @dataclass
 class OrdinalFirstOptionDisplayScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.ORDINAL_BASE_PROMPT]
+    text: ClassVar[str | TextKey | None] = TextKey.ORDINAL_BASE_PROMPT
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
@@ -167,7 +169,7 @@ class OrdinalDraftScreen(Screen):
 
 @dataclass
 class FieldSettingsQuestionnaireSelectScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.QUESTIONNAIRES_TITLE]
+    text: ClassVar[str | TextKey | None] = TextKey.QUESTIONNAIRES_TITLE
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
@@ -193,7 +195,7 @@ class FieldSettingsQuestionnaireSelectScreen(Screen):
 
 @dataclass
 class DefaultOptionScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.FIELD_DEFAULT_CHOOSE_OPTION]
+    text: ClassVar[str | TextKey | None] = TextKey.FIELD_DEFAULT_CHOOSE_OPTION
     field: Field
     kind: QuestionnaireKind
 
@@ -227,7 +229,7 @@ class DefaultOptionScreen(Screen):
 
 @dataclass
 class ChooseFieldTypeScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.CREATE_FIELD_TYPE]
+    text: ClassVar[str | TextKey | None] = TextKey.CREATE_FIELD_TYPE
 
     kind: QuestionnaireKind
 
@@ -254,7 +256,7 @@ class ChooseFieldTypeScreen(Screen):
 
 @dataclass
 class AddFieldFromAnotherScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.ADD_FROM_QUESTIONNAIRE]
+    text: ClassVar[str | TextKey | None] = TextKey.ADD_FROM_QUESTIONNAIRE
 
     candidates: Sequence[QuestionnaireFieldItem]
     current: set[UUID]

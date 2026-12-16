@@ -17,7 +17,7 @@ from mood_tracker.domain.entities import (
 from mood_tracker.domain.errors import (
     InvalidFieldVersion,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     FieldAction,
     FieldCallback,
     PaletteCallback,
@@ -106,7 +106,6 @@ async def toggle_calendar(
         else None
     )
     if field is None:
-        # TODO: add query answer to update_main_message
         await query.answer(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True)
         return
     await _update_display(

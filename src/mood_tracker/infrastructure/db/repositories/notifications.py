@@ -1,6 +1,4 @@
-"""User-profile repository."""
-
-# TODO: посмотреть слоп
+"""Repositories for reminder settings and delivery claims."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast, override
@@ -26,8 +24,6 @@ from mood_tracker.infrastructure.db.models import (
     NotificationDeliveriesOrm,
     NotificationSettingsOrm,
 )
-
-# TODO: посмотреть слоп
 
 
 class SqlAlchemyNotificationSettingsRepository(NotificationSettingsRepository):

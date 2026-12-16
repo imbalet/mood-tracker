@@ -10,7 +10,7 @@ from aiogram.types import CallbackQuery, Message
 from mood_tracker.application.contracts.users import GetUserByTelegramId, RegisterUser
 from mood_tracker.domain.errors import InvalidTimezone
 from mood_tracker.domain.value_objects import UserTimezone
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.navigation import (
     MenuCallback,
     MenuSection,
     TimezoneCallback,
@@ -81,7 +81,6 @@ async def choose_timezone(
     try:
         timezone = UserTimezone(timezone_name)
     except InvalidTimezone:
-        # TODO: move to exception handlers
         await update_main_message(
             InvalidTimezoneScreen(),
         )

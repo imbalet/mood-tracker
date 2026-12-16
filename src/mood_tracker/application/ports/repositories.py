@@ -1,7 +1,5 @@
 """Persistence protocols expressed in domain aggregates."""
 
-# TODO: посмотреть слоп
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta

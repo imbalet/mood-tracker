@@ -6,8 +6,10 @@ from mood_tracker.application.contracts.questionnaires import SetFieldDefault
 from mood_tracker.domain.entities import FieldDefault
 from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import IncompleteDay
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.day import (
     CompleteDayCallback,
+)
+from mood_tracker.presentation.callbacks.fields import (
     DefaultOptionCallback,
     FieldAction,
     FieldCallback,

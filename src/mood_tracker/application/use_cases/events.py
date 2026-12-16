@@ -36,7 +36,6 @@ from mood_tracker.domain.enums import (
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
 
 
-# TODO: здесь и везде продумать возможность не смешнивать сообщение исключений и логику
 def _to_utc(value: datetime, label: str) -> datetime:
     """Normalize an aware application input to the domain's UTC invariant."""
     if value.tzinfo is None or value.utcoffset() is None:
@@ -71,8 +70,6 @@ class CreateQuickEventUseCase:
     async def execute(self, command: CreateQuickEvent) -> Event:
         async def operation() -> Event:
             user = await require_user(self._uow, command.user_id)
-            # TODO: мб вынести подобные проверки на наличие текста в хенделеры \
-            # в виде мидлваря или в ДТО как пост инит
             if not command.text.strip():
                 msg = "Quick event text cannot be empty"
                 raise InvalidFieldValue(msg)

@@ -13,20 +13,20 @@ from aiogram.types import (
 from aiogram.types.input_rich_message_media import InputRichMessageMedia
 
 from mood_tracker.application.contracts.calendar import MonthCalendar
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.navigation import (
     CalendarImageAction,
     CalendarImageCallback,
     MenuCallback,
     MenuSection,
 )
-from mood_tracker.presentation.constants.text import TEXTS, TextKey
+from mood_tracker.presentation.constants.text import TextKey
 from mood_tracker.presentation.keyboards.date_calendar import MoodDateCalendar
 from mood_tracker.presentation.screens.screen import Screen, ScreenContent
 
 
 @dataclass
 class CalendarScreen(Screen):
-    text: ClassVar[str | None] = TEXTS[TextKey.MENU_CALENDAR_TITLE]
+    text: ClassVar[str | TextKey | None] = TextKey.MENU_CALENDAR_TITLE
 
     data: MonthCalendar
     today: date

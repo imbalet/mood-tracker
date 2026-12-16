@@ -68,7 +68,6 @@ class ApplicationMiddleware(BaseMiddleware):
             self._sender,
             presentation_data,
             event,
-            # TODO: check
         )
         return await handler(event, data)
 

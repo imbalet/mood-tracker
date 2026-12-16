@@ -5,7 +5,9 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 
 from mood_tracker.domain.value_objects import UserTimezone
-from mood_tracker.presentation.callbacks.callbacks import EventTimeCallback
+from mood_tracker.presentation.callbacks.events import (
+    EventTimeCallback,
+)
 from mood_tracker.presentation.handlers.calendar import open_dates
 from mood_tracker.presentation.handlers.events import capture_event, choose_time
 from mood_tracker.presentation.handlers.today import open_today_from_menu
@@ -101,3 +103,28 @@ async def test_event_now_uses_injected_clock():
         )
     assert create.await_args.args[4] == time(0, 15)
     clock.now.assert_called_once()
+
+
+async def test_event_now_keeps_original_day_after_midnight():
+    profile = SimpleNamespace(id=1, timezone=UserTimezone("Europe/Moscow"))
+    clock = Mock(now=Mock(return_value=datetime(2025, 1, 1, 21, 15, tzinfo=UTC)))
+    with (
+        patch(
+            "mood_tracker.presentation.handlers.events.get_user_profile",
+            AsyncMock(return_value=profile),
+        ),
+        patch(
+            "mood_tracker.presentation.handlers.events._create_and_prompt", AsyncMock()
+        ) as create,
+    ):
+        await choose_time(
+            Mock(),
+            EventTimeCallback(day="20250101", now=True),
+            Mock(),
+            Mock(),
+            1,
+            Mock(),
+            clock,
+            AsyncMock(),
+        )
+    assert create.await_args.args[3:5] == (date(2025, 1, 1), time(0, 15))

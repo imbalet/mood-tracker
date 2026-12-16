@@ -9,7 +9,6 @@ from mood_tracker.domain.entities import Field, UserProfile
 from mood_tracker.presentation.services import ApplicationServices
 
 
-# TODO: move
 async def get_user_profile(
     telegram_id: int, services: ApplicationServices
 ) -> UserProfile | None:

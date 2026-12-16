@@ -21,7 +21,7 @@ from mood_tracker.domain.errors import (
     CoreFieldViolation,
     InvalidFieldValue,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     DefaultOptionCallback,
     FieldAction,
     FieldCallback,

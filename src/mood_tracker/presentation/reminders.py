@@ -1,7 +1,5 @@
 """Background loop for processing user-local reminders."""
 
-# TODO: посмотреть слоп
-
 import asyncio
 import contextlib
 import logging

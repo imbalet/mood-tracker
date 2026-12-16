@@ -1,5 +1,6 @@
 """Shared retry behavior for write use cases."""
 
+import logging
 from collections.abc import Awaitable, Callable
 
 from mood_tracker.application.errors import (
@@ -9,6 +10,7 @@ from mood_tracker.application.errors import (
 from mood_tracker.application.ports import UnitOfWork
 
 MAX_IDENTIFIER_ATTEMPTS = 3
+logger = logging.getLogger(__name__)
 
 
 async def execute_transaction[ResultT](
@@ -32,7 +34,11 @@ async def execute_write[ResultT](
                 await uow.commit()
                 return result
         except IdentifierCollision:
-            # TODO: add logging
             if attempt == MAX_IDENTIFIER_ATTEMPTS - 1:
                 raise IdentifierGenerationExhausted from None
+            logger.warning(
+                "Retrying transaction after uniqueness conflict (attempt %s of %s)",
+                attempt + 1,
+                MAX_IDENTIFIER_ATTEMPTS,
+            )
     raise AssertionError("Identifier retry loop must return or raise")

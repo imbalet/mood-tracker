@@ -1,17 +1,17 @@
 from uuid import uuid7
 
+import pytest
 from aiogram.types import InputRichMessage
 
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities import Event, OrdinalOption
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
+from mood_tracker.domain.value_objects import UserTimezone
 from mood_tracker.presentation.screens.events import (
     EventScreen,
     PromptTextScreen,
     PromptValueScreen,
 )
-
-# TODO: посмотреть слоп
 
 
 def test_required_scale_event_prompt_contains_value_buttons(field_factory) -> None:
@@ -30,6 +30,13 @@ def test_required_scale_event_prompt_contains_value_buttons(field_factory) -> No
     ]
 
 
+def test_choice_prompt_rejects_text_config(field_factory) -> None:
+    field = field_factory.text()
+    item = QuestionnaireFieldItem(field, QuestionnaireField(field.id, 0))
+    with pytest.raises(TypeError, match="Unsupported event choice config: TextConfig"):
+        PromptValueScreen(item=item, event_id=field.id).render()
+
+
 def test_event_card_escapes_text_and_uses_code(
     field_factory, user_factory, fixed_now
 ) -> None:
@@ -46,7 +53,7 @@ def test_event_card_escapes_text_and_uses_code(
         for index, field in enumerate((text, choice))
     )
 
-    content = EventScreen(fixed_now, event, items, user).render().content
+    content = EventScreen(fixed_now, event, items, user.timezone).render().content
 
     assert isinstance(content, str)
     assert (
@@ -76,8 +83,20 @@ def test_event_card_keeps_long_answer_intact(
     event.save_value(field.current_version, text)
     items = (QuestionnaireFieldItem(field, QuestionnaireField(field.id, 0)),)
 
-    screen = EventScreen(fixed_now, event, items, user)
+    screen = EventScreen(fixed_now, event, items, user.timezone)
     rendered = screen.render()
     assert isinstance(rendered.content, InputRichMessage)
     assert rendered.content.html is not None
     assert f"<code>{'&lt;' * 4000}</code>" in rendered.content.html
+
+
+def test_event_card_shows_timezone_only_when_different(user_factory, fixed_now) -> None:
+    user = user_factory.build()
+    event = Event(uuid7(), user.id, fixed_now, user.timezone)
+    same = EventScreen(fixed_now, event, (), user.timezone).render().content
+    other_zone = UserTimezone("UTC" if user.timezone.name != "UTC" else "Europe/Moscow")
+    different = EventScreen(fixed_now, event, (), other_zone).render().content
+
+    assert isinstance(same, str) and isinstance(different, str)
+    assert f"({user.timezone.name})" not in same
+    assert f"({user.timezone.name})" in different

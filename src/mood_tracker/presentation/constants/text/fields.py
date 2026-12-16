@@ -5,7 +5,8 @@ _TEXTS: dict[TextKey, str] = {
     TextKey.SELECT_VALUE: "<b>{name}</b>\nВыбери значение.",
     TextKey.ENTER_TEXT: "<b>{name}</b>\nОтправь текст или пропусти этот шаг.",
     TextKey.BACK_TO_DAY: "← К записи дня",
-    TextKey.REFERENCE_QUESTION: "Сегодня {adjective} твоего текущего рекордного дня?",  # TODO: поменять  # noqa: E501
+    TextKey.REFERENCE_BEST_QUESTION: "Сегодня лучше твоего лучшего дня?",
+    TextKey.REFERENCE_WORST_QUESTION: "Сегодня хуже твоего худшего дня?",
     TextKey.EMPTY_DAY: "Пока нет значений.",
     TextKey.EDIT_FIELD: "{emoji} Изменить: {name}",
     TextKey.ADD_FIELD_VALUE: "{emoji} Добавить: {name}",

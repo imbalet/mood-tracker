@@ -23,15 +23,17 @@ from mood_tracker.domain.enums import (
     QuestionnaireFieldRole,
     QuestionnaireKind,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     FieldAction,
     FieldCallback,
     FieldsListAction,
     FieldsListCallback,
-    MenuCallback,
-    MenuSection,
     QuestionnaireFieldAction,
     QuestionnaireFieldCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
 )
 from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.screens.screen import Screen, ScreenContent
@@ -179,15 +181,15 @@ class FieldCardScreen(Screen):
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
-        # TODO: придумать как уменьшить дублирование
+        def field_callback(action: FieldAction) -> FieldCallback:
+            return FieldCallback(
+                action=action, field_id=self.view.id, kind=self.view.kind
+            )
+
         self._kbuilder.row(
             (
                 TextKey.FIELD_RENAME,
-                FieldCallback(
-                    action=FieldAction.RENAME,
-                    field_id=self.view.id,
-                    kind=self.view.kind,
-                ),
+                field_callback(FieldAction.RENAME),
             )
         )
 
@@ -200,49 +202,31 @@ class FieldCardScreen(Screen):
             self._kbuilder.row(
                 (
                     version_key,
-                    FieldCallback(
-                        action=FieldAction.VERSION,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.VERSION),
                 )
             )
         self._kbuilder.row(
             (
                 TextKey.FIELD_EMOJI,
-                FieldCallback(
-                    action=FieldAction.EMOJI, field_id=self.view.id, kind=self.view.kind
-                ),
+                field_callback(FieldAction.EMOJI),
             ),
             (
                 TextKey.FIELD_CLEAR_EMOJI,
-                FieldCallback(
-                    action=FieldAction.CLEAR_EMOJI,
-                    field_id=self.view.id,
-                    kind=self.view.kind,
-                ),
+                field_callback(FieldAction.CLEAR_EMOJI),
             ),
         )
         if self.view.kind.value == "day":
             self._kbuilder.row(
                 (
                     TextKey.FIELD_TOGGLE_CALENDAR,
-                    FieldCallback(
-                        action=FieldAction.TOGGLE_CALENDAR,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.TOGGLE_CALENDAR),
                 )
             )
         if self.view.is_core:
             self._kbuilder.row(
                 (
                     TextKey.FIELD_PALETTE,
-                    FieldCallback(
-                        action=FieldAction.PALETTE,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.PALETTE),
                 )
             )
         elif not self.view.is_system:
@@ -268,39 +252,23 @@ class FieldCardScreen(Screen):
             self._kbuilder.row(
                 (
                     "Задать умолчание",
-                    FieldCallback(
-                        action=FieldAction.DEFAULT_VALUE,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.DEFAULT_VALUE),
                 ),
             ).row(
                 (
                     "Пропущено по умолчанию",
-                    FieldCallback(
-                        action=FieldAction.DEFAULT_SKIP,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.DEFAULT_SKIP),
                 ),
                 (
                     "Убрать умолчание",
-                    FieldCallback(
-                        action=FieldAction.DEFAULT_NONE,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.DEFAULT_NONE),
                 ),
             )
         if self.view.can_detach:
             self._kbuilder.row(
                 (
                     TextKey.FIELD_DELETE,
-                    FieldCallback(
-                        action=FieldAction.DELETE,
-                        field_id=self.view.id,
-                        kind=self.view.kind,
-                    ),
+                    field_callback(FieldAction.DELETE),
                 )
             )
         self._kbuilder.row((TextKey.BACK, MenuCallback(section=MenuSection.FIELDS)))

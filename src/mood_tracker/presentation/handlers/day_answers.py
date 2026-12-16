@@ -14,7 +14,7 @@ from mood_tracker.application.contracts.diary import (
 from mood_tracker.application.errors import DayNotFound, FieldNotFound
 from mood_tracker.application.ports import Clock
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.day import (
     ClearDayTextCallback,
     CompleteDayCallback,
     DayValueCallback,
@@ -61,7 +61,6 @@ async def save_value(
                 profile.id, day_date, callback_data.field_id, callback_data.value
             )
         )
-    # TODO: move to exception handler
     except FieldNotFound, InvalidFieldValue:
         await query.answer(TEXTS[TextKey.FIELD_VALUE_UNAVAILABLE], show_alert=True)
         return

@@ -6,7 +6,7 @@ from typing import cast
 
 from sqlalchemy import pool, text
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
 from mood_tracker.config import get_settings
@@ -26,8 +26,6 @@ elif expected_database is None:
 else:
     database_url = explicit_database_url
 
-config.set_main_option("sqlalchemy.url", database_url)
-
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
@@ -37,7 +35,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Run migrations without a database connection."""
     context.configure(
-        url=config.get_main_option("sqlalchemy.url"),
+        url=database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -67,9 +65,8 @@ def do_run_migrations(connection: Connection, expected_database: str | None) -> 
 
 async def run_async_migrations() -> None:
     """Create an async engine and run all pending migrations."""
-    connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        database_url,
         poolclass=pool.NullPool,
     )
     async with connectable.connect() as connection:

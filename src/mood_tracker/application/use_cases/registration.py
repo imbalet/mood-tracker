@@ -58,12 +58,10 @@ class RegisterUserUseCase:
                 p.field_id for p in day_questionnaire.ordered_fields()
             ]
             await self._uow.users.add(user)
-            # TODO: maybe refactor
             for field in fields:
                 await self._uow.fields.add(field)
             for questionnaire in questionnaires:
                 await self._uow.questionnaires.add(questionnaire)
-            # TODO: посмотреть слоп
             await self._uow.notification_settings.add(
                 NotificationSettings(
                     user_id=user.id,
@@ -108,7 +106,6 @@ class SetTimezoneUseCase:
         return await execute_transaction(self._uow, operation)
 
 
-# TODO: посмотреть слоп
 class SetReminderSettingsUseCase:
     """Persist validated reminder preferences for one user."""
 

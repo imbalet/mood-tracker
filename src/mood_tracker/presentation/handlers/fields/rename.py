@@ -9,7 +9,7 @@ from mood_tracker.application.contracts.questionnaires import (
 )
 from mood_tracker.application.errors import FieldNotFound
 from mood_tracker.domain.errors import InvalidFieldVersion
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     FieldAction,
     FieldCallback,
 )

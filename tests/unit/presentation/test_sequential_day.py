@@ -7,7 +7,9 @@ from mood_tracker.application.contracts.diary import DayForm
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities import FieldDefault
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
-from mood_tracker.presentation.callbacks.callbacks import DayModeCallback
+from mood_tracker.presentation.callbacks.day import (
+    DayModeCallback,
+)
 from mood_tracker.presentation.handlers.day_ui import continue_sequential
 from mood_tracker.presentation.handlers.today import router as today_router
 from mood_tracker.presentation.screens.day import DayCardScreen, DayValuePromptScreen

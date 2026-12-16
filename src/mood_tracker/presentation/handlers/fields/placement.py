@@ -14,7 +14,7 @@ from mood_tracker.domain.errors import (
     InvalidFieldVersion,
     QuestionnaireViolation,
 )
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     FieldAction,
     FieldCallback,
     QuestionnaireFieldAction,

@@ -10,12 +10,14 @@ from mood_tracker.application.contracts.questionnaires import (
 from mood_tracker.application.errors import FieldNotFound
 from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import QuestionnaireViolation
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.fields import (
     AttachFieldCallback,
     FieldAction,
     FieldCallback,
     FieldsListAction,
     FieldsListCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
     MenuCallback,
     MenuSection,
 )

@@ -36,7 +36,6 @@ async def update_main_message(
 ) -> None:
     """Edit the current screen when possible, otherwise create a replacement."""
     if isinstance(event, Update):
-        # TODO: посмотреть слоп
         if event.callback_query is not None:
             event = cast(CallbackQueryWithMessage, event.callback_query)
         elif event.message is not None:

@@ -17,18 +17,22 @@ from mood_tracker.domain.entities import (
     TextConfig,
 )
 from mood_tracker.domain.enums import DayStatus, QuestionnaireFieldRole, ReferenceType
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.day import (
     ClearDayTextCallback,
     CompleteDayCallback,
     DayValueCallback,
     EditDayValueCallback,
-    EventAction,
-    EventCallback,
-    MenuCallback,
-    MenuSection,
     OpenDayCallback,
     ReferenceCallback,
     SkipTextCallback,
+)
+from mood_tracker.presentation.callbacks.events import (
+    EventAction,
+    EventCallback,
+)
+from mood_tracker.presentation.callbacks.navigation import (
+    MenuCallback,
+    MenuSection,
 )
 from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.screens.screen import Screen, ScreenContent
@@ -527,8 +531,12 @@ class ReferenceReviewScreen(Screen):
 
     @override
     def _text(self) -> ScreenContent:
-        adjective = "лучше" if self.view.type.value == "best" else "хуже"
-        return TEXTS[TextKey.REFERENCE_QUESTION].format(adjective=adjective)
+        key = (
+            TextKey.REFERENCE_BEST_QUESTION
+            if self.view.type is ReferenceType.BEST
+            else TextKey.REFERENCE_WORST_QUESTION
+        )
+        return TEXTS[key]
 
     @override
     def _reply_markup(self) -> InlineKeyboardMarkup | None:

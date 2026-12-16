@@ -1,6 +1,7 @@
 from mood_tracker.application.contracts.questionnaires import QuestionnaireFieldItem
 from mood_tracker.domain.entities.questionnaire import QuestionnaireField
 from mood_tracker.domain.enums import QuestionnaireFieldRole, QuestionnaireKind
+from mood_tracker.presentation.callbacks.fields import FieldAction, FieldCallback
 from mood_tracker.presentation.screens.fields_cards import (
     FieldCardScreen,
     FieldListScreen,
@@ -87,6 +88,49 @@ def test_ordinary_field_keyboard_exposes_enablement_and_soft_delete(
     assert "Отключить в анкете" in texts
     assert "Удалить из анкеты" in texts
     assert "Скрыто" not in texts
+
+
+def test_field_card_button_order_and_callbacks(field_factory) -> None:
+    field = field_factory.ordinal()
+    screen = FieldCardScreen(
+        make_field_card_view(field, QuestionnaireField(field.id, 0))
+    ).render()
+    assert screen.reply_markup is not None
+    rows = screen.reply_markup.inline_keyboard
+    assert [[button.text for button in row] for row in rows] == [
+        ["Переименовать"],
+        ["Изменить варианты"],
+        ["Изменить emoji", "Убрать emoji"],
+        ["Показывать в календаре"],
+        ["Отключить в анкете"],
+        ["Задать умолчание"],
+        ["Пропущено по умолчанию", "Убрать умолчание"],
+        ["Удалить из анкеты"],
+        ["← Назад"],
+    ]
+    buttons = [
+        button
+        for row in rows
+        for button in row
+        if button.callback_data.startswith("field:")
+    ]
+    assert [
+        FieldCallback.unpack(button.callback_data).action for button in buttons
+    ] == [
+        FieldAction.RENAME,
+        FieldAction.VERSION,
+        FieldAction.EMOJI,
+        FieldAction.CLEAR_EMOJI,
+        FieldAction.TOGGLE_CALENDAR,
+        FieldAction.DEFAULT_VALUE,
+        FieldAction.DEFAULT_SKIP,
+        FieldAction.DEFAULT_NONE,
+        FieldAction.DELETE,
+    ]
+    assert all(
+        FieldCallback.unpack(button.callback_data).field_id == field.id
+        for button in buttons
+    )
 
 
 def test_disabled_field_keyboard_offers_reenable(field_factory) -> None:

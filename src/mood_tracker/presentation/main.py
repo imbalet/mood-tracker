@@ -1,7 +1,5 @@
 """Aiogram application entry point and dependency composition root."""
 
-# TODO: посмотреть слоп
-
 import asyncio
 import contextlib
 

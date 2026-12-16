@@ -72,12 +72,6 @@ class NotificationSettingsOrm(Timestamped, Base):
 class NotificationDeliveriesOrm(Base):
     __tablename__ = "notification_deliveries"
     __table_args__ = (
-        UniqueConstraint(
-            "user_id",
-            "local_date",
-            "reminder_number",
-            name="notification_delivery_user_date_reminder_key",
-        ),
         CheckConstraint(
             "status IN ('claimed', 'sent')", name="notification_delivery_status_check"
         ),

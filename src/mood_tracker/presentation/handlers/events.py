@@ -22,10 +22,15 @@ from mood_tracker.application.contracts.events import (
 from mood_tracker.application.contracts.questionnaires import ListQuestionnaireFields
 from mood_tracker.application.errors import FieldNotFound
 from mood_tracker.application.ports import Clock
-from mood_tracker.domain.entities import OrdinalConfig, ScaleConfig, UserProfile
+from mood_tracker.domain.entities import (
+    OrdinalConfig,
+    ScaleConfig,
+    TextConfig,
+    UserProfile,
+)
 from mood_tracker.domain.enums import QuestionnaireKind
 from mood_tracker.domain.errors import IncompleteDay, InvalidFieldValue
-from mood_tracker.presentation.callbacks.callbacks import (
+from mood_tracker.presentation.callbacks.events import (
     EventAction,
     EventCallback,
     EventTimeCallback,
@@ -71,7 +76,6 @@ async def capture_event(
     """Create a quick draft or start today's complete questionnaire."""
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
-        # TODO: move to middleware
         await update_main_message(TEXTS[TextKey.START_FIRST])
         return
     text = (command.args or "").strip()
@@ -235,7 +239,6 @@ async def delete_event(
     await services.delete_event().execute(
         DeleteEvent(profile.id, callback_data.event_id)
     )
-    # TODO: make day screen with notice
     await update_main_message("Событие удалено.")
 
 
@@ -393,8 +396,7 @@ async def _prompt_next(
         )
         return
     config = item.field.current_version.config
-    if not isinstance(config, (ScaleConfig, OrdinalConfig)):
-        # TODO сделать нормально условие на текст
+    if isinstance(config, TextConfig):
         await state.set_state(EventFlow.waiting_text)
         await presentation_data.write(
             EventInputData(event_id, current.occurred_at.date(), item.field.id)
@@ -404,6 +406,8 @@ async def _prompt_next(
             create_new=create_new,
         )
         return
+    if not isinstance(config, (ScaleConfig, OrdinalConfig)):
+        raise TypeError(f"Unsupported event field config: {type(config).__name__}")
     await update_main_message(
         PromptValueScreen(item=item, event_id=event_id),
         create_new=create_new,
@@ -533,13 +537,12 @@ async def _render_event(
     items = await services.list_questionnaire_fields().execute(
         ListQuestionnaireFields(profile.id, QuestionnaireKind.EVENT)
     )
-    # TODO: rename
     await update_main_message(
         EventScreen(
-            local=local,
-            current=current,
+            local_occurred_at=local,
+            event=current,
             items=items,
-            profile=profile,
+            timezone=profile.timezone,
             return_day=return_day,
         ),
         create_new=create_new,

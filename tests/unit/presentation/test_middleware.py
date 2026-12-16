@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock, call, patch
+from uuid import uuid7
 
 import pytest
 from aiogram.types import (
@@ -11,7 +12,13 @@ from aiogram.types import (
     User,
 )
 
-from mood_tracker.presentation.middleware import ApplicationMiddleware
+from mood_tracker.presentation.callbacks.fields import FieldAction, FieldCallback
+from mood_tracker.presentation.constants import TEXTS, TextKey
+from mood_tracker.presentation.handlers.fields.display import toggle_calendar
+from mood_tracker.presentation.middleware import (
+    ApplicationMiddleware,
+    CallbackMessageMiddleware,
+)
 
 
 def _update(chat_type: str, *, callback: bool = False) -> Update:
@@ -73,3 +80,49 @@ async def test_callback_without_accessible_message_is_rejected(
         )
     handler.assert_not_awaited()
     answer.assert_awaited_once()
+
+
+async def test_unavailable_field_alert_follows_middleware_acknowledgement() -> None:
+    update = _update("private", callback=True)
+    query = update.callback_query
+    assert query is not None
+
+    async def handler(event, data):
+        await toggle_calendar(
+            event,
+            FieldCallback(action=FieldAction.TOGGLE_CALENDAR, field_id=uuid7()),
+            Mock(),
+            Mock(),
+            123,
+            Mock(),
+            AsyncMock(),
+        )
+
+    with (
+        patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer,
+        patch(
+            "mood_tracker.presentation.handlers.fields.display.get_user_profile",
+            AsyncMock(return_value=None),
+        ),
+    ):
+        await CallbackMessageMiddleware()(handler, query, {})
+    assert answer.await_args_list == [
+        call(),
+        call(TEXTS[TextKey.FIELD_UNAVAILABLE], show_alert=True),
+    ]
+
+
+async def test_callback_middleware_rejects_inaccessible_message() -> None:
+    user = User(id=123, is_bot=False, first_name="Test")
+    message = InaccessibleMessage(
+        message_id=1, date=0, chat=Chat(id=123, type="private")
+    )
+    query = CallbackQuery(id="q", from_user=user, chat_instance="c", message=message)
+    handler = AsyncMock()
+    with patch.object(CallbackQuery, "answer", new_callable=AsyncMock) as answer:
+        await CallbackMessageMiddleware()(handler, query, {})
+    handler.assert_not_awaited()
+    assert answer.await_args_list == [
+        call(),
+        call("Сообщение недоступно.", show_alert=True),
+    ]
