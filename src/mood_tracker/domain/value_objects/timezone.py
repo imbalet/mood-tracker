@@ -23,5 +23,19 @@ class UserTimezone:
 
     def local_date_at(self, instant: datetime) -> date:
         """Return this timezone's calendar date for a UTC instant."""
+        return self.local_datetime_at(instant).date()
+
+    def local_datetime_at(self, instant: datetime) -> datetime:
+        """Convert a UTC instant to this user's timezone.
+
+        Args:
+            instant: Timezone-aware instant expressed in UTC.
+
+        Returns:
+            The same instant in this IANA timezone, including its UTC offset.
+
+        Raises:
+            InvalidTimestamp: If the instant is naive or is not in UTC.
+        """
         instant = require_utc(instant, "Local-date instant")
-        return instant.astimezone(ZoneInfo(self.name)).date()
+        return instant.astimezone(ZoneInfo(self.name))

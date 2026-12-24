@@ -117,6 +117,21 @@ class OrdinalConfig(FieldConfig):
         """Return the last configured ordinal value."""
         return self.options[-1].value
 
+    def get_option(self, value: int) -> OrdinalOption:
+        """Find the configured option for a stored ordinal value.
+
+        Args:
+            value: Integer value of the desired option.
+
+        Returns:
+            The option associated with the value.
+
+        Raises:
+            InvalidFieldValue: If the value is not a valid ordinal option.
+        """
+        self.validate_value(value)
+        return self.options[value - self.minimum]
+
     def normalize(self, value: int) -> float:
         """Return an ordinal value normalized to the inclusive 0..1 range."""
         if isinstance(value, bool) or not self.minimum <= value <= self.maximum:

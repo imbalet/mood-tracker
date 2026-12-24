@@ -4,7 +4,13 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from tests.factories import DayFactory, FieldFactory, ReferenceDayFactory, UserFactory
+from tests.factories import (
+    DayFactory,
+    EventFactory,
+    FieldFactory,
+    ReferenceDayFactory,
+    UserFactory,
+)
 
 
 @pytest.fixture
@@ -41,3 +47,9 @@ def reference_day_factory() -> ReferenceDayFactory:
 def user_factory() -> UserFactory:
     """Return a builder for user profiles."""
     return UserFactory()
+
+
+@pytest.fixture
+def event_factory() -> EventFactory:
+    """Return a builder for event aggregates."""
+    return EventFactory()
