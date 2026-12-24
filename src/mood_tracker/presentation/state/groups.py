@@ -49,3 +49,12 @@ class FieldDisplayChange(StatesGroup):
     waiting_emoji = State()
     waiting_palette = State()
     waiting_default = State()
+
+
+class ExportFlow(StatesGroup):
+    """Choose an archive and optionally a date range."""
+
+    format = State()
+    period = State()
+    start_date = State()
+    end_date = State()

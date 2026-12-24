@@ -24,6 +24,7 @@ class MainMenuScreen(Screen):
             )
             .row((TextKey.MENU_DATES, MenuCallback(section=MenuSection.DATES)))
             .row((TextKey.MENU_CALENDAR, MenuCallback(section=MenuSection.CALENDAR)))
+            .row((TextKey.MENU_EXPORT, MenuCallback(section=MenuSection.EXPORT)))
             .row((TextKey.MENU_FIELDS, MenuCallback(section=MenuSection.FIELDS)))
             .row(
                 (

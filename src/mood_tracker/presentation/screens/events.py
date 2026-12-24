@@ -277,14 +277,12 @@ class EventScreen(Screen):
             return escape(str(value))
         config = version.config
         if isinstance(config, OrdinalConfig) and isinstance(value, int):
-            return next(
-                (
-                    escape(option.label)
-                    for option in config.options
-                    if option.value == value
-                ),
-                escape(str(value)),
-            )
+            if (
+                not isinstance(value, bool)
+                and config.minimum <= value <= config.maximum
+            ):
+                return escape(config.get_option(value).label)
+            return escape(str(value))
         if isinstance(config, ScaleConfig):
             return f"{value}/{config.maximum}"
         if isinstance(config, TextConfig):

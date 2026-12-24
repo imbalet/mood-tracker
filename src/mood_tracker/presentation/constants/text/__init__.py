@@ -3,16 +3,18 @@
 from collections import defaultdict
 from warnings import warn
 
-from . import day, fields, fields_settings, menu, settings, system
+from . import calendar, day, export, fields, fields_settings, menu, settings, system
 from ._key import TextKey
 
 _TEXTS: dict[TextKey, str] = {
+    **calendar._TEXTS,
     **menu._TEXTS,
     **day._TEXTS,
     **system._TEXTS,
     **fields_settings._TEXTS,
     **settings._TEXTS,
     **fields._TEXTS,
+    **export._TEXTS,
     # event
     TextKey.EVENT_SAVED: (
         "⏳ Событие сохранено как черновик. Позже его можно будет дополнить."

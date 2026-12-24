@@ -1,60 +1,95 @@
-"""Personalized inline date picker built on aiogram-calendar callbacks."""
+"""Personalized inline date picker with diary-status labels."""
 
 import calendar
+from collections.abc import Callable
 from datetime import date
 
+from aiogram.filters.callback_data import CallbackData
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from aiogram_calendar import SimpleCalendar
-from aiogram_calendar.schemas import SimpleCalAct, SimpleCalendarCallback
 
 from mood_tracker.domain.enums import DayStatus
-
-_WEEKDAYS = ("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-_MONTHS = (
-    "Январь",
-    "Февраль",
-    "Март",
-    "Апрель",
-    "Май",
-    "Июнь",
-    "Июль",
-    "Август",
-    "Сентябрь",
-    "Октябрь",
-    "Ноябрь",
-    "Декабрь",
+from mood_tracker.presentation.callbacks.calendar import (
+    CalendarAction,
+    CalendarCallback,
 )
+from mood_tracker.presentation.constants import TEXTS, TextKey
 
 
-class MoodDateCalendar(SimpleCalendar):  # type: ignore[misc]
-    """SimpleCalendar navigation with diary-status labels and local-date bounds."""
+class MoodDateCalendar:
+    """Build a month calendar with diary-status labels.
 
-    def __init__(self, today: date, statuses: dict[date, DayStatus]) -> None:
-        super().__init__(cancel_btn="В меню", today_btn="Сегодня")
+    Args:
+        today: Current calendar date in the user's timezone.
+        statuses: Saved day statuses indexed by date.
+        cancel_text: Optional replacement label for the cancel button.
+        callback: Factory for callbacks belonging to the current flow.
+    """
+
+    def __init__(
+        self,
+        today: date,
+        statuses: dict[date, DayStatus],
+        *,
+        cancel_text: str | None = None,
+        callback: Callable[..., CallbackData] = CalendarCallback,
+    ) -> None:
+        self._cancel_text = cancel_text or TEXTS[TextKey.CALENDAR_CANCEL]
+        self._callback = callback
+        self._ignore = callback(act=CalendarAction.ignore).pack()
         self._today = today
         self._statuses = statuses
-        self.set_dates_range(date.min, today)
 
-    def start_calendar(self, year: int, month: int) -> InlineKeyboardMarkup:
-        """Build a Russian month keyboard while preserving package callback data."""
+    def build(self, year: int, month: int) -> InlineKeyboardMarkup:
+        """Build the Russian-language keyboard for a calendar month.
+
+        Args:
+            year: Calendar year to display.
+            month: Calendar month to display, from 1 through 12.
+
+        Returns:
+            An inline keyboard with day and navigation buttons.
+
+        Raises:
+            ValueError: If the year or month is outside the supported range.
+            IndexError: If the month exceeds the available month labels.
+        """
         keyboard: list[list[InlineKeyboardButton]] = [
             [
-                self._button("<<", SimpleCalAct.prev_y, year, month),
-                InlineKeyboardButton(
-                    text=str(year), callback_data=self.ignore_callback
+                self._button(
+                    TEXTS[TextKey.CALENDAR_PREVIOUS_YEAR],
+                    CalendarAction.prev_y,
+                    year,
+                    month,
                 ),
-                self._button(">>", SimpleCalAct.next_y, year, month),
+                InlineKeyboardButton(text=str(year), callback_data=self._ignore),
+                self._button(
+                    TEXTS[TextKey.CALENDAR_NEXT_YEAR],
+                    CalendarAction.next_y,
+                    year,
+                    month,
+                ),
             ],
             [
-                self._button("<", SimpleCalAct.prev_m, year, month),
-                InlineKeyboardButton(
-                    text=_MONTHS[month - 1], callback_data=self.ignore_callback
+                self._button(
+                    TEXTS[TextKey.CALENDAR_PREVIOUS_MONTH],
+                    CalendarAction.prev_m,
+                    year,
+                    month,
                 ),
-                self._button(">", SimpleCalAct.next_m, year, month),
+                InlineKeyboardButton(
+                    text=TEXTS[TextKey.CALENDAR_MONTHS].split("|")[month - 1],
+                    callback_data=self._ignore,
+                ),
+                self._button(
+                    TEXTS[TextKey.CALENDAR_NEXT_MONTH],
+                    CalendarAction.next_m,
+                    year,
+                    month,
+                ),
             ],
             [
-                InlineKeyboardButton(text=weekday, callback_data=self.ignore_callback)
-                for weekday in _WEEKDAYS
+                InlineKeyboardButton(text=weekday, callback_data=self._ignore)
+                for weekday in TEXTS[TextKey.CALENDAR_WEEKDAYS].split("|")
             ],
         ]
         for week in calendar.monthcalendar(year, month):
@@ -62,9 +97,7 @@ class MoodDateCalendar(SimpleCalendar):  # type: ignore[misc]
             for day_number in week:
                 if day_number == 0:
                     row.append(
-                        InlineKeyboardButton(
-                            text=" ", callback_data=self.ignore_callback
-                        )
+                        InlineKeyboardButton(text=" ", callback_data=self._ignore)
                     )
                     continue
                 target = date(year, month, day_number)
@@ -75,8 +108,8 @@ class MoodDateCalendar(SimpleCalendar):  # type: ignore[misc]
                             self._statuses.get(target),
                             today=self._today,
                         ),
-                        callback_data=SimpleCalendarCallback(
-                            act=SimpleCalAct.day,
+                        callback_data=self._callback(
+                            act=CalendarAction.day,
                             year=year,
                             month=month,
                             day=day_number,
@@ -86,19 +119,21 @@ class MoodDateCalendar(SimpleCalendar):  # type: ignore[misc]
             keyboard.append(row)
         keyboard.append(
             [
-                self._button("В меню", SimpleCalAct.cancel, year, month),
-                InlineKeyboardButton(text=" ", callback_data=self.ignore_callback),
-                self._button("Сегодня", SimpleCalAct.today, year, month),
+                self._button(self._cancel_text, CalendarAction.cancel, year, month),
+                InlineKeyboardButton(text=" ", callback_data=self._ignore),
+                self._button(
+                    TEXTS[TextKey.CALENDAR_TODAY], CalendarAction.today, year, month
+                ),
             ]
         )
         return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
     def _button(
-        self, text: str, action: SimpleCalAct, year: int, month: int
+        self, text: str, action: CalendarAction, year: int, month: int
     ) -> InlineKeyboardButton:
         return InlineKeyboardButton(
             text=text,
-            callback_data=SimpleCalendarCallback(
+            callback_data=self._callback(
                 act=action, year=year, month=month, day=1
             ).pack(),
         )
@@ -107,9 +142,9 @@ class MoodDateCalendar(SimpleCalendar):  # type: ignore[misc]
 def _label(target: date, status: DayStatus | None, *, today: date) -> str:
     label: str
     if status is DayStatus.COMPLETE:
-        label = f"✅ {target.day}"
+        label = f"{TEXTS[TextKey.CALENDAR_COMPLETE_MARK]} {target.day}"
     elif status is DayStatus.DRAFT:
-        label = f"📝 {target.day}"
+        label = f"{TEXTS[TextKey.CALENDAR_DRAFT_MARK]} {target.day}"
     else:
         label = str(target.day)
-    return f"● {label}" if target == today else label
+    return f"{TEXTS[TextKey.CALENDAR_TODAY_MARK]} {label}" if target == today else label

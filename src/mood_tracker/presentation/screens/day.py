@@ -147,14 +147,12 @@ class DayCardScreen(Screen):
     @staticmethod
     def _render_value(value: int | str, config: object) -> str:
         if isinstance(config, OrdinalConfig) and isinstance(value, int):
-            return next(
-                (
-                    escape(option.label)
-                    for option in config.options
-                    if option.value == value
-                ),
-                escape(str(value)),
-            )
+            if (
+                not isinstance(value, bool)
+                and config.minimum <= value <= config.maximum
+            ):
+                return escape(config.get_option(value).label)
+            return escape(str(value))
         value = escape(str(value))
         if isinstance(config, ScaleConfig):
             return f"{value}/{config.maximum}"
@@ -428,14 +426,11 @@ def render_event_context(
             config = version.config if version else None
             raw = str(answer.value)
             if isinstance(config, OrdinalConfig) and isinstance(answer.value, int):
-                raw = next(
-                    (
-                        option.label
-                        for option in config.options
-                        if option.value == answer.value
-                    ),
-                    raw,
-                )
+                if (
+                    not isinstance(answer.value, bool)
+                    and config.minimum <= answer.value <= config.maximum
+                ):
+                    raw = config.get_option(answer.value).label
             elif isinstance(config, ScaleConfig):
                 raw = f"{raw}/{config.maximum}"
             name = item.field.name[:100]

@@ -3,11 +3,10 @@
 import calendar
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import override
 from uuid import UUID, uuid7
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +24,10 @@ from mood_tracker.infrastructure.db.models import (
     EventFieldProgressOrm,
     EventOrm,
     EventValueOrm,
+)
+from mood_tracker.infrastructure.db.repositories._event_dates import (
+    event_window,
+    local_date,
 )
 
 
@@ -47,15 +50,13 @@ class SqlAlchemyEventRepository(EventRepository):
 
     @override
     async def list_for_date(self, user_id: UUID, event_date: date) -> Sequence[Event]:
-        midnight = datetime.combine(event_date, time.min, UTC)
         rows = (
             await self._session.scalars(
                 select(EventOrm)
                 .where(
                     EventOrm.user_id == user_id,
                     EventOrm.deleted_at.is_(None),
-                    EventOrm.occurred_at >= midnight - timedelta(days=1),
-                    EventOrm.occurred_at < midnight + timedelta(days=2),
+                    *event_window(event_date, event_date),
                 )
                 .order_by(EventOrm.occurred_at)
             )
@@ -63,8 +64,7 @@ class SqlAlchemyEventRepository(EventRepository):
         matching = [
             row
             for row in rows
-            if row.occurred_at.astimezone(ZoneInfo(row.occurred_timezone)).date()
-            == event_date
+            if local_date(row.occurred_at, row.occurred_timezone) == event_date
         ]
         if not matching:
             return []
@@ -98,19 +98,15 @@ class SqlAlchemyEventRepository(EventRepository):
         last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
         # The local date depends on each event's own timezone (UTC-12..UTC+14),
         # so read one extra day on both sides and filter by the local date below.
-        window_start = datetime.combine(first - timedelta(days=1), time.min, UTC)
-        window_end = datetime.combine(last + timedelta(days=2), time.min, UTC)
         rows = await self._session.execute(
             select(EventOrm.occurred_at, EventOrm.occurred_timezone).where(
                 EventOrm.user_id == user_id,
                 EventOrm.deleted_at.is_(None),
-                EventOrm.occurred_at >= window_start,
-                EventOrm.occurred_at < window_end,
+                *event_window(first, last),
             )
         )
         local_dates = {
-            occurred_at.astimezone(ZoneInfo(timezone)).date()
-            for occurred_at, timezone in rows
+            local_date(occurred_at, timezone) for occurred_at, timezone in rows
         }
         return frozenset(day for day in local_dates if first <= day <= last)
 

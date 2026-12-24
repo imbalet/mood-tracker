@@ -7,6 +7,7 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from mood_tracker.application.contracts.export import ExportData
 from mood_tracker.domain.entities import (
     Day,
     Event,
@@ -17,6 +18,7 @@ from mood_tracker.domain.entities import (
     UserProfile,
 )
 from mood_tracker.domain.enums import QuestionnaireKind
+from mood_tracker.domain.value_objects import DateRange
 
 
 class NotificationDeliveryStatus(StrEnum):
@@ -146,3 +148,22 @@ class ReferenceDaysRepository(Protocol):
     async def get(self, user_id: UUID) -> ReferenceDays | None: ...
 
     async def save(self, reference_days: ReferenceDays) -> None: ...
+
+
+class ExportRepository(Protocol):
+    """Provide consistent owner-scoped data for diary exports."""
+
+    async def read(self, user_id: UUID, period: DateRange | None) -> ExportData:
+        """Read an owner's diary snapshot.
+
+        Args:
+            user_id: Identifier of the data owner.
+            period: Inclusive date range, or None for all history.
+
+        Returns:
+            A snapshot containing the data required by both export formats.
+
+        Raises:
+            UserNotFound: If the owner no longer exists.
+        """
+        ...

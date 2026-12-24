@@ -7,6 +7,7 @@ from uuid import UUID
 
 from aiogram.fsm.context import FSMContext
 
+from mood_tracker.application.contracts.export import ExportFormat
 from mood_tracker.domain.enums import FieldType, QuestionnaireKind
 from mood_tracker.presentation.state.data import (
     CreateFieldConfigData,
@@ -14,6 +15,7 @@ from mood_tracker.presentation.state.data import (
     CreateOrdinalData,
     DiaryTextData,
     EventInputData,
+    ExportFlowData,
     FieldDefaultData,
     FieldDisplayData,
     FieldVersionData,
@@ -104,6 +106,13 @@ class PresentationData:
 
 def _decode(data_type: type[FlowData], payload: Mapping[str, object]) -> FlowData:
     try:
+        if data_type is ExportFlowData:
+            return ExportFlowData(
+                ExportFormat(_string(payload, "format")),
+                date.fromisoformat(_string(payload, "date_from"))
+                if payload.get("date_from") is not None
+                else None,
+            )
         if data_type is CreateFieldNameData:
             return CreateFieldNameData(
                 FieldType(_string(payload, "field_type")),
@@ -170,7 +179,7 @@ def _string(payload: Mapping[str, object], key: str) -> str:
 
 def _ordinal_start(payload: Mapping[str, object]) -> int:
     value = payload.get("starts_at")
-    if value not in (0, 1):
+    if not isinstance(value, int) or isinstance(value, bool) or value not in (0, 1):
         raise InvalidPresentationData
     return value
 

@@ -9,6 +9,7 @@ from mood_tracker.application.ports.notifications import (
 from mood_tracker.application.ports.repositories import (
     DayRepository,
     EventRepository,
+    ExportRepository,
     FieldRepository,
     NotificationDelivery,
     NotificationDeliveryRepository,
@@ -24,6 +25,7 @@ __all__ = [
     "Clock",
     "DayRepository",
     "EventRepository",
+    "ExportRepository",
     "FieldRepository",
     "IdGenerator",
     "NotificationDelivery",

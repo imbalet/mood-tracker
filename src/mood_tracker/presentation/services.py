@@ -42,9 +42,13 @@ from mood_tracker.application.use_cases.day_settings import (
     MoveDayQuestionUseCase,
     SetDayModeUseCase,
 )
+from mood_tracker.application.use_cases.export import ExportDiaryUseCase
 from mood_tracker.application.use_cases.fields import GetConfigurableFieldUseCase
 from mood_tracker.domain.reminder_policy import ReminderPolicy
 from mood_tracker.infrastructure.clock import SystemClock
+from mood_tracker.infrastructure.db.repositories.export import (
+    SqlAlchemyExportRepository,
+)
 from mood_tracker.infrastructure.db.uow import SqlAlchemyUnitOfWork
 from mood_tracker.infrastructure.ids.uuid7 import Uuid7IdGenerator
 from mood_tracker.presentation.utils.sender import Sender
@@ -55,6 +59,16 @@ class ApplicationServices:
     """Create use cases with an isolated unit of work per Telegram update."""
 
     session_factory: async_sessionmaker[AsyncSession]
+
+    def export_diary(self) -> ExportDiaryUseCase:
+        """Create an export use case backed by a dedicated snapshot repository.
+
+        Returns:
+            A use case configured with the production repository and clock.
+        """
+        return ExportDiaryUseCase(
+            SqlAlchemyExportRepository(self.session_factory), SystemClock()
+        )
 
     def get_user_by_telegram_id(self) -> GetUserByTelegramIdUseCase:
         return GetUserByTelegramIdUseCase(self._uow())

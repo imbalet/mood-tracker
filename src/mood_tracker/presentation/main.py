@@ -16,6 +16,7 @@ from mood_tracker.healthcheck import start_healthcheck_server
 from mood_tracker.infrastructure.clock import SystemClock
 from mood_tracker.infrastructure.db.session import create_session_factory
 from mood_tracker.logger import setup_logging
+from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.error_handler import (
     handle_application_error,
     handle_stale_callback,
@@ -25,6 +26,7 @@ from mood_tracker.presentation.errors import StaleCallback
 from mood_tracker.presentation.handlers import (
     calendar_router,
     events_router,
+    export_router,
     fields_router,
     onboarding_router,
     reminders_router,
@@ -68,6 +70,7 @@ async def run() -> None:
     dispatcher.include_routers(
         onboarding_router,
         reminders_router,
+        export_router,
         today_router,
         events_router,
         calendar_router,
@@ -93,6 +96,7 @@ async def run() -> None:
                 BotCommand(command="today", description="Заполнить сегодняшний день"),
                 BotCommand(command="event", description="Быстро записать событие"),
                 BotCommand(command="dates", description="Выбрать дату"),
+                BotCommand(command="export", description=TEXTS[TextKey.EXPORT_COMMAND]),
                 BotCommand(command="calendar", description="Календарь месяца"),
             ]
         )

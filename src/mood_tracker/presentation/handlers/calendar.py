@@ -8,16 +8,20 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import BufferedInputFile, Message
-from aiogram_calendar.schemas import SimpleCalAct, SimpleCalendarCallback
 
 from mood_tracker.application.contracts.calendar import GetMonthCalendar
 from mood_tracker.application.ports import Clock
+from mood_tracker.presentation.callbacks.calendar import (
+    CalendarAction,
+    CalendarCallback,
+)
 from mood_tracker.presentation.callbacks.navigation import (
     CalendarImageAction,
     CalendarImageCallback,
     MenuCallback,
     MenuSection,
 )
+from mood_tracker.presentation.constants import TEXTS, TextKey
 from mood_tracker.presentation.handlers.day_ui import render_day
 from mood_tracker.presentation.queries import get_user_profile
 from mood_tracker.presentation.rendering.calendar import MonthCalendarImageService
@@ -27,7 +31,8 @@ from mood_tracker.presentation.screens.calendar import (
 )
 from mood_tracker.presentation.screens.menu import MainMenuScreen
 from mood_tracker.presentation.services import ApplicationServices
-from mood_tracker.presentation.state import PresentationData
+from mood_tracker.presentation.state import ExportFlow, PresentationData
+from mood_tracker.presentation.utils.calendar import navigation_month, shift_month
 from mood_tracker.presentation.utils.callback_query import CallbackQueryWithMessage
 from mood_tracker.presentation.utils.update_message import UpdateMainMessage
 
@@ -49,7 +54,7 @@ async def open_dates(
     """Open the current user-local month in the status-aware date picker."""
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
-        await update_main_message("Сначала используй /start.")
+        await update_main_message(TEXTS[TextKey.START_FIRST])
         return
     await state.set_state(None)
     await presentation_data.clear_flow()
@@ -63,10 +68,10 @@ async def open_dates(
     )
 
 
-@router.callback_query(SimpleCalendarCallback.filter())
+@router.callback_query(CalendarCallback.filter())
 async def browse_dates(
     query: CallbackQueryWithMessage,
-    callback_data: SimpleCalendarCallback,
+    callback_data: CalendarCallback,
     *,
     telegram_id: int,
     state: FSMContext,
@@ -75,39 +80,60 @@ async def browse_dates(
     presentation_data: PresentationData,
     update_main_message: UpdateMainMessage,
 ) -> None:
-    """Handle aiogram-calendar navigation and open an owned selected day."""
-    if (
-        callback_data.year is None
-        or callback_data.month is None
-        or callback_data.day is None
-    ):
-        await query.answer("Некорректная дата.", show_alert=True)
-        return
-
-    profile = await get_user_profile(telegram_id, services)
-    if profile is None:
-        await query.answer("Сначала используй /start.", show_alert=True)
-        return
-    await state.set_state(None)
-    await presentation_data.clear_flow()
-    today = profile.timezone.local_date_at(clock.now())
-    target = date(callback_data.year, callback_data.month, callback_data.day)
-    if callback_data.act is SimpleCalAct.ignore:
+    """Handle calendar navigation and open an owned selected day."""
+    if callback_data.act is CalendarAction.ignore:
         await query.answer()
         return
-    if callback_data.act is SimpleCalAct.cancel:
+    active_state = await state.get_state()
+    if active_state in {
+        ExportFlow.format.state,
+        ExportFlow.period.state,
+        ExportFlow.start_date.state,
+        ExportFlow.end_date.state,
+    }:
+        await query.answer(TEXTS[TextKey.STALE_BUTTON], show_alert=True)
+        return
+    profile = await get_user_profile(telegram_id, services)
+    if profile is None:
+        await query.answer(TEXTS[TextKey.START_FIRST], show_alert=True)
+        return
+    if callback_data.act is CalendarAction.cancel:
+        await state.set_state(None)
+        await presentation_data.clear_flow()
         await update_main_message(MainMenuScreen())
         return
-    if callback_data.act is SimpleCalAct.day:
+    today = profile.timezone.local_date_at(clock.now())
+    if callback_data.act is CalendarAction.today:
+        target = today
+    else:
+        try:
+            if callback_data.year is None or callback_data.month is None:
+                raise ValueError
+            day_number = (
+                callback_data.day if callback_data.act is CalendarAction.day else 1
+            )
+            if day_number is None:
+                raise ValueError
+            target = date(callback_data.year, callback_data.month, day_number)
+        except ValueError, OverflowError:
+            await query.answer(TEXTS[TextKey.CALENDAR_INVALID_DATE], show_alert=True)
+            return
+    await state.set_state(None)
+    await presentation_data.clear_flow()
+    if callback_data.act is CalendarAction.day:
         if target > today:
-            await query.answer("Будущую дату выбрать нельзя.", show_alert=True)
+            await query.answer(TEXTS[TextKey.CALENDAR_FUTURE_DATE], show_alert=True)
             return
         await presentation_data.set_sequential_day(False)
         await render_day(
             presentation_data, profile, target, services, update_main_message
         )
         return
-    month = _navigation_month(callback_data.act, target, today)
+    try:
+        month = navigation_month(callback_data.act, target, today)
+    except ValueError, OverflowError:
+        await query.answer(TEXTS[TextKey.CALENDAR_INVALID_DATE], show_alert=True)
+        return
     await _render_dates(
         profile.id,
         month,
@@ -134,9 +160,9 @@ async def open_month_image(
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
         if not isinstance(event, Message):
-            await event.answer("Сначала используй /start.", show_alert=True)
+            await event.answer(TEXTS[TextKey.START_FIRST], show_alert=True)
         else:
-            await update_main_message("Сначала используй /start.")
+            await update_main_message(TEXTS[TextKey.START_FIRST])
         return
     await state.set_state(None)
     month = profile.timezone.local_date_at(clock.now()).replace(day=1)
@@ -165,14 +191,18 @@ async def browse_month_image(
     """Replace a calendar photo with the requested neighbouring owned month."""
     profile = await get_user_profile(telegram_id, services)
     if profile is None:
-        await query.answer("Сначала используй /start.", show_alert=True)
+        await query.answer(TEXTS[TextKey.START_FIRST], show_alert=True)
         return
-    current = date(callback_data.year, callback_data.month, 1)
-    offset = -1 if callback_data.action is CalendarImageAction.PREVIOUS else 1
-    month = _shift_month(current, offset)
+    try:
+        current = date(callback_data.year, callback_data.month, 1)
+        offset = -1 if callback_data.action is CalendarImageAction.PREVIOUS else 1
+        month = shift_month(current, offset)
+    except ValueError, OverflowError:
+        await query.answer(TEXTS[TextKey.CALENDAR_INVALID_DATE], show_alert=True)
+        return
     today_month = profile.timezone.local_date_at(clock.now()).replace(day=1)
     if month > today_month:
-        await query.answer("Будущего календаря ещё нет.", show_alert=True)
+        await query.answer(TEXTS[TextKey.CALENDAR_FUTURE_MONTH], show_alert=True)
         return
     await _render_month(
         profile.id,
@@ -217,23 +247,3 @@ async def _render_month(
     await update_main_message(
         CalendarImageScreen(image=image, can_go_next=can_go_next, month=month)
     )
-
-
-def _navigation_month(action: SimpleCalAct, target: date, today: date) -> date:
-    if action is SimpleCalAct.today:
-        return today.replace(day=1)
-    if action is SimpleCalAct.prev_y:
-        shift = -12
-    elif action is SimpleCalAct.next_y:
-        shift = 12
-    elif action is SimpleCalAct.prev_m:
-        shift = -1
-    else:
-        shift = 1
-    month = _shift_month(target.replace(day=1), shift)
-    return min(month, today.replace(day=1))
-
-
-def _shift_month(month: date, offset: int) -> date:
-    index = month.year * 12 + month.month - 1 + offset
-    return date(index // 12, index % 12 + 1, 1)

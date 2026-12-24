@@ -1,8 +1,7 @@
 from datetime import date
 
-from aiogram_calendar.schemas import SimpleCalendarCallback
-
 from mood_tracker.domain.enums import DayStatus
+from mood_tracker.presentation.callbacks.calendar import CalendarCallback
 from mood_tracker.presentation.keyboards.date_calendar import MoodDateCalendar
 
 
@@ -12,7 +11,7 @@ def test_date_calendar_marks_complete_and_draft_days() -> None:
         {date(2025, 2, 3): DayStatus.COMPLETE, date(2025, 2, 4): DayStatus.DRAFT},
     )
 
-    markup = calendar.start_calendar(2025, 2)
+    markup = calendar.build(2025, 2)
     labels = [button.text for row in markup.inline_keyboard for button in row]
 
     assert "✅ 3" in labels
@@ -24,7 +23,7 @@ def test_date_calendar_marks_complete_and_draft_days() -> None:
         for button in row
         if button.text == "✅ 3"
     )
-    callback = SimpleCalendarCallback.unpack(selected.callback_data)
+    callback = CalendarCallback.unpack(selected.callback_data)
     assert callback.year == 2025
     assert callback.month == 2
     assert callback.day == 3

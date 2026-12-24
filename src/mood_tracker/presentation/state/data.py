@@ -5,6 +5,7 @@ from datetime import date
 from typing import ClassVar, override
 from uuid import UUID
 
+from mood_tracker.application.contracts.export import ExportFormat
 from mood_tracker.domain.enums import FieldType, QuestionnaireKind
 
 
@@ -166,4 +167,30 @@ class EventInputData(FlowData):
             "event_id": str(self.event_id) if self.event_id else None,
             "day_date": self.day_date.isoformat(),
             "field_id": str(self.field_id) if self.field_id else None,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ExportFlowData(FlowData):
+    """Persist the chosen export format and optional initial date.
+
+    Attributes:
+        format: Selected export format.
+        date_from: First date of the selected range, if already chosen.
+    """
+
+    kind: ClassVar[str] = "export"
+    format: ExportFormat
+    date_from: date | None = None
+
+    @override
+    def to_payload(self) -> dict[str, object]:
+        """Encode the flow data as FSM-storage primitives.
+
+        Returns:
+            A mapping containing the format and optional ISO calendar date.
+        """
+        return {
+            "format": self.format.value,
+            "date_from": self.date_from.isoformat() if self.date_from else None,
         }

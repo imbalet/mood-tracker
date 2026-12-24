@@ -36,7 +36,7 @@ class CalendarScreen(Screen):
     def _reply_markup(self) -> InlineKeyboardMarkup | None:
         statuses = {day.date: day.status for day in self.data.days}
         calendar = MoodDateCalendar(self.today, statuses)
-        return calendar.start_calendar(self.month.year, self.month.month)
+        return calendar.build(self.month.year, self.month.month)
 
 
 @dataclass

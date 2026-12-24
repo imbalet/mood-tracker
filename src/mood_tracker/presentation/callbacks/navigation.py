@@ -14,6 +14,7 @@ class MenuSection(StrEnum):
     DATES = "dates"
     CALENDAR = "calendar"
     DAY_SETTINGS = "day_settings"
+    EXPORT = "export"
 
 
 class CalendarImageAction(StrEnum):

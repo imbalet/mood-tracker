@@ -11,6 +11,7 @@ from mood_tracker.presentation.state import (
     DiaryTextData,
     InvalidPresentationData,
     PresentationData,
+    VersionOrdinalData,
 )
 
 
@@ -72,3 +73,45 @@ async def test_ordinal_payload_uses_json_compatible_labels() -> None:
 
     stored = context.update_data.call_args.kwargs["presentation"]
     assert stored["flow"]["payload"]["labels"] == ["Нет", "Немного"]
+
+
+@pytest.mark.parametrize("data_type", [CreateOrdinalData, VersionOrdinalData])
+@pytest.mark.parametrize("starts_at", [0, 1])
+async def test_ordinal_payload_accepts_integer_start(data_type, starts_at) -> None:
+    context = AsyncMock()
+    payload = {
+        "name": "Шкала",
+        "field_id": str(UUID(int=1)),
+        "kind_value": "day",
+        "starts_at": starts_at,
+        "labels": ["Нет", "Да"],
+    }
+    context.get_data.return_value = {
+        "presentation": {"flow": {"kind": data_type.kind, "payload": payload}}
+    }
+
+    result = await PresentationData(context).require(data_type)
+
+    assert result.starts_at == starts_at
+    assert type(result.starts_at) is int
+
+
+@pytest.mark.parametrize("data_type", [CreateOrdinalData, VersionOrdinalData])
+@pytest.mark.parametrize("starts_at", [False, True, 0.0, 1.0, -1, 2, "0", None])
+async def test_ordinal_payload_rejects_non_integer_or_invalid_start(
+    data_type, starts_at
+) -> None:
+    context = AsyncMock()
+    payload = {
+        "name": "Шкала",
+        "field_id": str(UUID(int=1)),
+        "kind_value": "day",
+        "starts_at": starts_at,
+        "labels": ["Нет", "Да"],
+    }
+    context.get_data.return_value = {
+        "presentation": {"flow": {"kind": data_type.kind, "payload": payload}}
+    }
+
+    with pytest.raises(InvalidPresentationData):
+        await PresentationData(context).require(data_type)
