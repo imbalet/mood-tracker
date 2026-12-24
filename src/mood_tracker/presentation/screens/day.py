@@ -3,7 +3,6 @@ from enum import StrEnum
 from html import escape
 from typing import ClassVar, override
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from aiogram.types import InlineKeyboardMarkup, InputRichMessage
 
@@ -267,7 +266,7 @@ class DayCardScreen(Screen):
                 event.id,
                 (
                     f"{'⏳ ' if event.status.value == 'draft' else ''}"
-                    f"{event.occurred_at.astimezone(ZoneInfo(event.occurred_timezone.name)):%H:%M}"
+                    f"{event.local_datetime:%H:%M}"
                 ),
             )
             for event in self.events
@@ -374,9 +373,7 @@ class DayValuePromptScreen(Screen):
                 )
             )
         for event in self.events:
-            label = event.occurred_at.astimezone(
-                ZoneInfo(event.occurred_timezone.name)
-            ).strftime("%H:%M")
+            label = event.local_datetime.strftime("%H:%M")
             self._kbuilder.row(
                 (
                     label,
@@ -399,9 +396,7 @@ def render_event_context(
     """Show compact context without embedding unbounded user data in a screen."""
     blocks = [f"<p><b>{TEXTS[TextKey.DAY_EVENTS_TITLE]}</b></p>"]
     for event in events:
-        time = event.occurred_at.astimezone(
-            ZoneInfo(event.occurred_timezone.name)
-        ).strftime("%H:%M")
+        time = event.local_datetime.strftime("%H:%M")
         lines: list[str] = []
         description = next(
             (
@@ -464,7 +459,7 @@ def make_day_card_view(form: DayForm, events: tuple[Event, ...] = ()) -> DayCard
                 event.id,
                 (
                     f"{'⏳ ' if event.status.value == 'draft' else ''}"
-                    f"{event.occurred_at.astimezone(ZoneInfo(event.occurred_timezone.name)):%H:%M}"
+                    f"{event.local_datetime:%H:%M}"
                 ),
             )
             for event in events

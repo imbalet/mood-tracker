@@ -6,10 +6,16 @@ import pytest
 
 from mood_tracker.domain.value_objects import UserTimezone
 from mood_tracker.presentation.callbacks.events import (
+    EventAction,
+    EventCallback,
     EventTimeCallback,
 )
 from mood_tracker.presentation.handlers.calendar import open_dates
-from mood_tracker.presentation.handlers.events import capture_event, choose_time
+from mood_tracker.presentation.handlers.events import (
+    capture_event,
+    change_time_prompt,
+    choose_time,
+)
 from mood_tracker.presentation.handlers.today import open_today_from_menu
 
 
@@ -128,3 +134,30 @@ async def test_event_now_keeps_original_day_after_midnight():
             AsyncMock(),
         )
     assert create.await_args.args[3:5] == (date(2025, 1, 1), time(0, 15))
+
+
+async def test_change_event_time_uses_event_local_date(user_factory, event_factory):
+    """Retain the event's recorded local date when requesting a new time."""
+    profile = user_factory.build(timezone="Europe/Moscow")
+    event = event_factory.build(
+        user_id=profile.id,
+        occurred_at=datetime(2025, 1, 1, 23, 30, tzinfo=UTC),
+        timezone="Asia/Tokyo",
+    )
+    services = Mock()
+    services.get_event.return_value.execute = AsyncMock(return_value=event)
+    presentation_data = Mock(write=AsyncMock())
+    with patch(
+        "mood_tracker.presentation.handlers.events.get_user_profile",
+        AsyncMock(return_value=profile),
+    ):
+        await change_time_prompt(
+            Mock(),
+            EventCallback(action=EventAction.CHANGE_TIME, event_id=event.id),
+            Mock(set_state=AsyncMock()),
+            presentation_data,
+            profile.telegram_id,
+            services,
+            AsyncMock(),
+        )
+    assert presentation_data.write.await_args.args[0].day_date == date(2025, 1, 2)

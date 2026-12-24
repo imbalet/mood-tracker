@@ -286,3 +286,23 @@ def test_saved_text_can_be_cleared_but_not_skipped(day_factory, field_factory) -
     labels = [button.text for row in markup.inline_keyboard for button in row]
     assert "Очистить ответ" in labels
     assert "Пропустить" not in labels
+
+
+def test_day_card_uses_event_timezone_for_time(day_factory) -> None:
+    """Display an event using the timezone recorded with the event."""
+    day = day_factory.build()
+    event = Event(
+        uuid7(),
+        day.user_id,
+        datetime(2025, 1, 1, 23, 30, tzinfo=UTC),
+        UserTimezone("Asia/Tokyo"),
+    )
+    screen = DayCardScreen(
+        DayForm(day.date, day, (), next_field=None), (event,)
+    ).render()
+    assert screen.reply_markup is not None
+    assert any(
+        "08:30" in button.text
+        for row in screen.reply_markup.inline_keyboard
+        for button in row
+    )

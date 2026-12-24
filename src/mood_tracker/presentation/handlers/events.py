@@ -204,9 +204,7 @@ async def change_time_prompt(
     current = await services.get_event().execute(
         GetEvent(profile.id, callback_data.event_id)
     )
-    day_date = current.occurred_at.astimezone(
-        ZoneInfo(current.occurred_timezone.name)
-    ).date()
+    day_date = current.local_date
     await state.set_state(EventFlow.waiting_time)
     await presentation_data.write(EventInputData(current.id, day_date))
     await update_main_message(ChangeTimeScreen())
@@ -263,7 +261,7 @@ async def choose_time(
         await presentation_data.write(EventInputData(None, day_date))
         await update_main_message(SetTimeScreen())
         return
-    current_time = clock.now().astimezone(ZoneInfo(profile.timezone.name)).time()
+    current_time = profile.timezone.local_datetime_at(clock.now()).time()
     await _create_and_prompt(
         state,
         presentation_data,
@@ -533,7 +531,7 @@ async def _render_event(
     return_day: str | None = None,
 ) -> None:
     current = await services.get_event().execute(GetEvent(profile.id, event_id))
-    local = current.occurred_at.astimezone(ZoneInfo(current.occurred_timezone.name))
+    local = current.local_datetime
     items = await services.list_questionnaire_fields().execute(
         ListQuestionnaireFields(profile.id, QuestionnaireKind.EVENT)
     )

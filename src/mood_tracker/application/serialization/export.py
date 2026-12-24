@@ -146,7 +146,7 @@ def _catalog(data: dto.ExportData) -> models.CompactCatalog:
             )
             frequencies = Counter(o.label for o in config.options)
             for option in config.options:
-                label = config.get_option(option.value).label
+                label = option.label
                 labels[version.id, option.value] = (
                     label
                     if frequencies[label] == 1

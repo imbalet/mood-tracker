@@ -2,7 +2,6 @@
 
 from datetime import timedelta
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from mood_tracker.application.ports import (
     Clock,
@@ -50,7 +49,7 @@ class ProcessReminderUseCase:
             if settings is None or not settings.is_enabled:
                 return
 
-            local_now = now.astimezone(ZoneInfo(user.timezone.name))
+            local_now = user.timezone.local_datetime_at(now)
             local_date = local_now.date()
             day = await self._uow.days.get_by_date(user.id, local_date)
             deliveries = await self._uow.notification_deliveries.get_deliveries(
